@@ -1,0 +1,300 @@
+"""Invariant and unit tests for c_floor (ported from selfcheck_metric.py + end-to-end checks)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from scipy.ndimage import gaussian_filter
+
+import c_floor
+from c_floor import (
+    CHANNELS,
+    DEFAULT_GRID,
+    WARM_ANGLE,
+    SemanticFloor,
+    all_families,
+    box_blur,
+    consistency_check,
+    delta_components,
+    delta_e,
+    evaluate_families,
+    evaluate_histograms,
+    families,
+    hue_error,
+    iou_matrix,
+    linear_to_srgb,
+    luminance_histogram,
+    paint_from_boxes,
+    per_image_scores,
+    retone,
+    srgb_to_linear,
+    to_common,
+    to_lab,
+    vw_corr,
+)
+
+
+def _synthetic_images(n: int, size: int = 64, seed: int = 0) -> list[np.ndarray]:
+    """Smooth, structured colour images (not white noise, which Otsu splits arbitrarily)."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n):
+        im = rng.random((size, size, 3))
+        im = gaussian_filter(im, sigma=(size / 10.0, size / 10.0, 0.0))
+        im -= im.min()
+        out.append(np.clip(im / max(float(im.max()), 1e-9), 0.0, 1.0))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 1. Core invariants ported verbatim from selfcheck_metric.py
+# ---------------------------------------------------------------------------
+
+
+def test_families_and_all_families_agree():
+    for im in _synthetic_images(4, size=128, seed=1):
+        allf = all_families(im, squint=0.02, channels=list(CHANNELS), warm_angle=WARM_ANGLE)
+        for ch in CHANNELS:
+            m1, t1, g1, _ = allf[ch]
+            m2, t2, g2, _ = families(im, squint=0.02, channel=ch, warm_angle=WARM_ANGLE)
+            assert int((m1 != m2).sum()) == 0
+            assert abs(g1 - g2) < 1e-9
+            assert abs(t1 - t2) < 1e-9
+
+
+def test_to_common_exact_tiling_and_tie_rule():
+    for size in (224, 256):
+        b = size // DEFAULT_GRID
+        idx = np.arange(size * size).reshape(size, size)
+        blk = idx.reshape(DEFAULT_GRID, b, DEFAULT_GRID, b)
+        for i in range(DEFAULT_GRID):
+            for j in range(DEFAULT_GRID):
+                expected = {
+                    (i * b + r) * size + (j * b + c)
+                    for r in range(b)
+                    for c in range(b)
+                }
+                assert set(blk[i, :, j, :].ravel()) == expected
+
+    # Exact 50/50 tile stays False (no rounding up on tie).
+    m = np.zeros((DEFAULT_GRID * 2, DEFAULT_GRID * 2), dtype=bool)
+    m[0, :2] = True  # 2 of 4 pixels in block (0, 0)
+    assert bool(to_common(m, DEFAULT_GRID)[0, 0]) is False
+
+    # Non-divisible size raises in strict mode and succeeds with strict=False.
+    non_div = np.ones((50, 50), dtype=bool)
+    with pytest.raises(ValueError):
+        to_common(non_div, grid_size=32, strict=True)
+    pooled = to_common(non_div, grid_size=32, strict=False)
+    assert pooled.shape == (32, 32) and pooled.all()
+
+
+def test_iou_matrix_matches_bruteforce_and_empty_safe():
+    rng = np.random.default_rng(0)
+    A = rng.random((25, 128)) > 0.6
+    B = rng.random((25, 128)) > 0.5
+    ref = np.array([[(a & b).sum() / max((a | b).sum(), 1) for b in B] for a in A])
+    assert float(np.abs(iou_matrix(A, B) - ref).max()) < 1e-6
+
+    empty = np.zeros((2, 64), dtype=bool)
+    val = float(iou_matrix(empty, empty)[0, 0])
+    assert np.isfinite(val) and val == 0.0
+
+
+def test_constant_mask_scores_exact_chance_on_two_way():
+    rng = np.random.default_rng(0)
+    const = np.tile(rng.random(DEFAULT_GRID * DEFAULT_GRID) > 0.5, (200, 1))
+    truth = rng.random((200, DEFAULT_GRID * DEFAULT_GRID)) > 0.5
+    tw = float(per_image_scores(iou_matrix(const, truth))["two_way"].mean())
+    assert abs(tw - 0.5) < 1e-9
+
+
+def test_half_credit_tie_convention_holds_null_at_chance():
+    rng = np.random.default_rng(0)
+    for grid in (2, 4, 32):
+        cells = grid * grid
+        S = iou_matrix(
+            rng.random((300, cells)) > 0.5,
+            rng.random((300, cells)) > 0.5,
+        )
+        tw = float(per_image_scores(S)["two_way"].mean())
+        assert abs(tw - 0.5) < 0.025
+
+
+def test_warm_axis_geometry():
+    th = np.radians(WARM_ANGLE)
+    align = float(np.cos(np.radians(90.0 - WARM_ANGLE)))
+    assert abs(np.sin(th) - align) < 1e-12
+
+
+# ---------------------------------------------------------------------------
+# 2. Perceptual colour & diagnostic sanity checks
+# ---------------------------------------------------------------------------
+
+
+def test_linear_srgb_roundtrip_and_delta_components():
+    rng = np.random.default_rng(42)
+    rgb = rng.random((20, 3))
+    assert float(np.abs(linear_to_srgb(srgb_to_linear(rgb)) - rgb).max()) < 1e-12
+
+    lab_a = to_lab(rgb[:10])
+    lab_b = to_lab(rgb[10:])
+    dL, dC, dH = delta_components(lab_a, lab_b)
+    dE76_sq = ((lab_b - lab_a) ** 2).sum(axis=-1)
+    assert np.allclose(dL ** 2 + dC ** 2 + dH ** 2, dE76_sq, atol=1e-9)
+    de00 = delta_e(lab_a, lab_b)
+    assert np.all(np.isfinite(de00)) and np.all(de00 >= 0.0)
+
+
+def test_hue_error_penalises_both_omission_and_invention():
+    # Pure hallucination (grey truth -> red or blue pred) must be rotation-invariant (90 deg).
+    inv_red = hue_error(np.array([[[0.0, 0.0]]]), np.array([[[40.0, 0.0]]]), min_chroma=5.0)
+    inv_blue = hue_error(np.array([[[0.0, 0.0]]]), np.array([[[0.0, -40.0]]]), min_chroma=5.0)
+    assert inv_red[0] == pytest.approx(90.0)
+    assert inv_blue[0] == pytest.approx(90.0)
+
+    # Pure omission (red or yellow truth -> grey pred) must also be rotation-invariant (90 deg),
+    # unaffected by atan2(0, 0) == 0 deg.
+    om_red = hue_error(np.array([[[40.0, 0.0]]]), np.array([[[0.0, 0.0]]]), min_chroma=5.0)
+    om_yellow = hue_error(np.array([[[0.0, 40.0]]]), np.array([[[0.0, 0.0]]]), min_chroma=5.0)
+    assert om_red[0] == pytest.approx(90.0)
+    assert om_yellow[0] == pytest.approx(90.0)
+
+    # Opposite hues (red vs. green) yield 180 deg.
+    opp_err = hue_error(np.array([[[40.0, 0.0]]]), np.array([[[-40.0, 0.0]]]), min_chroma=5.0)
+    assert opp_err[0] == pytest.approx(180.0)
+
+    # Purely grey pair below min_chroma returns NaN (no hue to compare).
+    grey = np.array([[[0.5, 0.5], [1.0, -1.0]]])
+    assert np.isnan(hue_error(grey, grey, min_chroma=5.0)[0])
+
+
+def test_vw_corr_matches_loop_reference():
+    rng = np.random.default_rng(7)
+    actual = rng.random((60, 11))
+    pred = actual + 0.3 * rng.standard_normal((60, 11))
+    cols = [0, 2, 4, 5, 7]
+    w = actual.var(axis=0)
+    rs = np.array([np.corrcoef(actual[:, j], pred[:, j])[0, 1] for j in range(11)])
+    ref = float(np.nansum(rs[cols] * w[cols]) / w[cols].sum())
+    assert abs(vw_corr(actual, pred, cols=cols) - ref) < 1e-10
+
+
+def test_identical_vs_flipped_images_detects_spatial_loss():
+    imgs = _synthetic_images(12, size=64, seed=3)
+    flipped = [im[:, ::-1, :] for im in imgs]
+
+    # Identical predictions score 1.0 on IoU and two-way.
+    rep_id = evaluate_families(imgs, imgs, grid_size=16, n_boot=100)
+    for ch in CHANNELS:
+        assert rep_id["channels"][ch]["model"]["matched_iou_mean"] == pytest.approx(1.0)
+        assert rep_id["channels"][ch]["model"]["two_way"] == pytest.approx(1.0)
+
+    # Horizontally flipped images have identical histograms but much lower spatial two-way.
+    h_gt = np.stack([luminance_histogram(im) for im in imgs])
+    h_fl = np.stack([luminance_histogram(im) for im in flipped])
+    hist_rep = evaluate_histograms(h_gt, h_fl)
+    assert hist_rep["model_vw_corr"] == pytest.approx(1.0)
+
+    rep_fl = evaluate_families(imgs, flipped, grid_size=16, n_boot=100)
+    assert rep_fl["channels"]["L"]["model"]["two_way"] < 0.85
+
+
+# ---------------------------------------------------------------------------
+# 3. SemanticFloor, cache parameter stamping, and consistency check
+# ---------------------------------------------------------------------------
+
+
+def test_semantic_floor_fit_predict_save_load_and_stamp_guard(tmp_path):
+    imgs = _synthetic_images(30, size=64, seed=10)
+    rng = np.random.default_rng(10)
+    X = rng.standard_normal((30, 8))
+
+    floor = SemanticFloor(channels=["L", "warm"], grid_size=16, squint=0.02).fit(
+        X[:20], images=imgs[:20]
+    )
+    masks = floor.predict_masks(X[20:])
+    assert masks["L"].shape == (10, 256) and masks["L"].dtype == bool
+    assert masks["warm"].shape == (10, 256) and masks["warm"].dtype == bool
+
+    cache_path = tmp_path / "floor_cache.npz"
+    floor.save(cache_path)
+    loaded = SemanticFloor.load(
+        cache_path,
+        expected_squint=0.02,
+        expected_grid_size=16,
+        expected_warm_angle=WARM_ANGLE,
+        expected_channels=["L", "warm"],
+    )
+    loaded_masks = loaded.predict_masks(X[20:])
+    assert np.array_equal(masks["L"], loaded_masks["L"])
+    assert np.array_equal(masks["warm"], loaded_masks["warm"])
+
+    # Mismatched squint or grid must fail loudly instead of silently reusing cache.
+    with pytest.raises(ValueError):
+        SemanticFloor.load(cache_path, expected_squint=0.05)
+    with pytest.raises(ValueError):
+        SemanticFloor.load(cache_path, expected_grid_size=32)
+
+    # Full ladder evaluation with floor + mean_mask runs cleanly.
+    report = evaluate_families(
+        imgs[20:],
+        imgs[20:],
+        floor_masks=masks,
+        mean_masks=floor.mean_masks_,
+        channels=["L", "warm"],
+        grid_size=16,
+        n_boot=200,
+    )
+    assert "floor" in report["channels"]["L"]
+    assert "mean_mask" in report["channels"]["L"]
+    assert report["channels"]["L"]["mean_mask"]["two_way"] == pytest.approx(0.5)
+    assert report["channels"]["L"]["advantage_over_floor"]["two_way"]["diff"] > 0.0
+
+
+def test_consistency_check_passes_on_smooth_images():
+    imgs = _synthetic_images(10, size=64, seed=5)
+    res = consistency_check(imgs, squint=0.02, channels=["L", "a", "b"], grid_size=16, n=10)
+    assert res["passes"] is True
+    assert res["worst"] > 0.85
+
+
+# ---------------------------------------------------------------------------
+# 4. Controls, box painting, and optional matplotlib visualization
+# ---------------------------------------------------------------------------
+
+
+def test_controls_and_box_painter():
+    im = _synthetic_images(1, size=64, seed=9)[0]
+    blurred = box_blur(im, 5)
+    assert blurred.shape == im.shape and blurred.min() >= 0.0 and blurred.max() <= 1.0
+    with pytest.raises(ValueError):
+        box_blur(im, 4)
+
+    g = retone(im, gain=1.1, offset=0.02, mode="gain")
+    a = retone(im, gain=1.1, offset=0.02, mode="affine")
+    assert g.shape == im.shape and a.shape == im.shape
+
+    # Small box must sit on top of larger box.
+    boxes = [
+        {"category": "big", "bbox_xywh": [0, 0, 32, 32]},
+        {"category": "small", "bbox_xywh": [10, 10, 8, 8]},
+    ]
+    cat_rgb = {"big": np.array([1.0, 0.0, 0.0]), "small": np.array([0.0, 0.0, 1.0])}
+    canvas = paint_from_boxes(boxes, cat_rgb, np.array([0.5, 0.5, 0.5]), size=32)
+    assert np.allclose(canvas[14, 14], [0.0, 0.0, 1.0])
+    assert np.allclose(canvas[2, 2], [1.0, 0.0, 0.0])
+
+
+def test_viz_plot_family_comparison(tmp_path):
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("Agg")
+    from c_floor.viz import plot_family_comparison
+
+    imgs = _synthetic_images(2, size=64, seed=11)
+    out_png = tmp_path / "diag.png"
+    fig = plot_family_comparison(
+        imgs, ["original", "recon"], grid_size=16, save_path=out_png
+    )
+    assert out_png.exists() and out_png.stat().st_size > 0
+    matplotlib.pyplot.close(fig)
