@@ -61,4 +61,17 @@ Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_lumina
 1. **Even RGB SSIM fails severely on H&E pathology:** `LuminanceFloor` (zero test chroma) scores **`RGB SSIM = 0.957`** vs. `TAESD`'s **`0.529`**, while incurring **~2.4× higher hue error (`11.5°` vs `4.8°`)** and **+61% higher $\Delta E_{00}$ (`6.03` vs `3.74`)**.
 2. **`LuminanceFloor` sets a genuinely hard floor for virtual H&E staining:** A linear ridge on grayscale `L*` already reaches **`0.838`** on `b*` (actually beating `TAESD`'s `0.826`!) and **`0.913`** on `chroma` — proving that raw spatial scores without a grayscale-structure floor vastly overstate how much real stain information a model recovered.
 
+### RGB SSIM Falsification Audit (`PathMNIST`, `n = 150`)
+To separate high-frequency edge sharpness from true chromatic fidelity (and verify no bug or colour leakage inflated `LuminanceFloor`'s RGB SSIM), we audited four explicit controls on the same `150` H&E histopathology tiles:
+
+| Control / Model | Gray SSIM | RGB SSIM | $\Delta E_{00}$ | Hue Error |
+| :--- | :---: | :---: | :---: | :---: |
+| **Pure black-and-white (`a* = 0, b* = 0`)** | 0.999 | **0.937** | 19.43 | 90.0° |
+| **Inverted hue (`-a*, -b*`: pink/purple H&E turned bright GREEN)** | 0.980 | **0.750** | 38.33 | 179.5° |
+| **`LuminanceFloor` (exact full-res `L*` + predicted `a*b*`)** | 0.999 | **0.957** | 4.66 | 11.1° |
+| **`LuminanceFloor` (`32×32` blurred `L*` + predicted `a*b*`)** | 0.435 | 0.436 | 6.32 | 11.4° |
+| **`TAESD` (pretrained SD VAE — real H&E stain, softened nuclei)** | 0.543 | **0.529** | **3.74** | **4.8°** |
+
+- **Two simultaneous lessons:** (a) Even a **pure black-and-white** H&E slide scores **`RGB SSIM = 0.937`**, and **inverting pink/purple H&E to bright green** (`HueErr = 179.5°`) still scores **`0.750`** — beating `TAESD` (`0.529`), which preserved the real stain (`HueErr = 4.8°`); (b) comparing `LuminanceFloor` with sharp vs. blurred `L*` (`0.957` vs. `0.436`) proves RGB SSIM is overwhelmingly driven by high-frequency grayscale edge sharpness rather than chroma, which is especially dangerous in **virtual staining** where the unstained input already supplies exact grayscale edges.
+
 ![Combined DermaMNIST and PathMNIST showcase](assets/biomedical_cfloor_showcase.png)
