@@ -1,15 +1,41 @@
 # c_floor
 
-**Chromatic and spatial color-fidelity evaluation against a semantic floor.**
+[![CI](https://github.com/linduine/c_floor/actions/workflows/ci.yml/badge.svg)](https://github.com/linduine/c_floor/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Standard image-reconstruction metrics (SSIM, PixCorr, CLIP, luminance) reward plausible scene structure and semantics while hiding chromatic hallucination — models guessing semantically expected colours rather than recovering actual colour and its spatial placement.
+**Chromatic and spatial color-fidelity evaluation against semantic and grayscale-structure floors.**
 
-`c_floor` implements the **SQUINT / semantic-floor** evaluation framework extracted from `color-real-or-inferred`:
+Standard image-reconstruction metrics (grayscale SSIM, and even channel-averaged RGB SSIM) reward plausible scene or tissue structure while hiding chromatic hallucination — models guessing semantically or structurally expected colours rather than recovering actual chromatic signal.
 
-1. **Coarse CIELAB Family Decomposition:** Smooth each image in CIELAB (`reflect` padding) and split by Otsu's threshold across five perceptual axes — `L` (shadow/light), `warm` (cool/warm at 75.4°), `b` (blue/yellow), `a` (green/red), and `chroma` (neutral/colourful) — reduced to a common coarse grid (`32×32`) by exact zero-interpolation block majority voting.
-2. **Blandness-Proof Retrieval (`two_way`):** Pairwise IoU matrices scored with rank-based two-way identification using the Mann–Whitney half-credit tie convention (`beats + 0.5 * tied`), holding any constant/average mask at exactly `0.500`.
-3. **Semantic Floor (`SemanticFloor`):** Variance-calibrated, held-out cross-validated multi-output ridge regression from annotations alone (without seeing test pixels) onto coarse spatial family masks, with parameter-stamped caching and an automatic `'threshold then vote'` vs. `'average then threshold'` consistency check.
-4. **Falsification Controls:** Separable `box_blur`, saturation-preserving and affine `retone`, `hue_error` (penalising both omission and invention), and image-level bootstrap confidence intervals.
+`c_floor` provides a lightweight, model-agnostic, zero-retraining evaluation suite (`numpy`, `scipy`, `scikit-image`):
+
+1. **Coarse CIELAB Family Decomposition:** Reflect-padded Gaussian smoothing + Otsu splits across five perceptual axes — `L` (shadow/light), `warm` (cool/warm at 75.4°), `b` (blue/yellow), `a` (green/red), and `chroma` (neutral/colourful) — reduced to `32×32` by exact zero-interpolation block majority voting.
+2. **Blandness-Proof Retrieval (`two_way`):** Pairwise IoU matrices scored via rank-based two-way identification with the Mann–Whitney half-credit tie convention (`beats + 0.5 * tied`), holding any constant mask at exactly `0.500`.
+3. **Two Confound-Controlled Floors:**
+   - **`SemanticFloor`:** Variance-calibrated, held-out cross-validated multi-output ridge from annotations/labels alone (zero test pixels).
+   - **`LuminanceFloor`:** Grayscale-to-colour structural floor predicting coarse CIELAB `(a*, b*)` maps, masks, and split gaps purely from `L*` lightness & Sobel texture energy — exposing how much colour in clinical images (dermoscopy, H&E histopathology) is already inferable from grayscale anatomy alone.
+4. **Falsification & Perceptual Diagnostics:** CIEDE2000 ($\Delta E_{00}$), rotation-invariant symmetric `hue_error` (penalising both omission and invention), split-strength `gap`, `box_blur` and `retone` controls, parameter-stamped `.npz` caches, and image-level bootstrap CIs.
+
+---
+
+## Biomedical Showcase (`DermaMNIST` + `PathMNIST` H&E Histopathology)
+
+![DermaMNIST and PathMNIST c_floor diagnostic showcase](docs/assets/biomedical_cfloor_showcase.png)
+
+Even **RGB SSIM** (`SSIM-C`) ranks our grayscale-only **`LuminanceFloor`** (which never sees a single colour pixel at test time!) dramatically higher than a real pretrained Stable Diffusion VAE (`TAESD`) on both dermoscopy (`0.943` vs `0.823`) and H&E histopathology (`0.957` vs `0.529`). Pairing `c_floor` with `LuminanceFloor`, $\Delta E_{00}$, and `hue_error` immediately separates real chromatic fidelity from grayscale-inferred pigment/stain:
+
+| Modality (`128×128`, `n=150`) | Model / Floor | Gray SSIM | RGB SSIM | $\Delta E_{00}$ | HueErr | `L` 2-way | `warm` 2-way | `b` 2-way | `a` 2-way | `chroma` 2-way |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **DermaMNIST** *(Dermoscopy)* | **TAESD** *(pretrained SD VAE)* | 0.845 | 0.823 | **2.15** | **4.6°** | 0.992 | **0.995** | **0.997** | **0.978** | **0.977** |
+| | **LuminanceFloor** *(L\* only)* | **0.998** | **0.943** | 7.65 | 22.1° | 1.000 | 0.892 | 0.850 | 0.870 | 0.845 |
+| | **SemanticFloor** *(7 classes)* | — | — | — | — | 0.516 | 0.533 | 0.547 | 0.506 | 0.507 |
+| **PathMNIST** *(H&E Pathology)* | **TAESD** *(pretrained SD VAE)* | 0.543 | 0.529 | **3.74** | **4.8°** | 0.989 | **0.805** | 0.826 | **0.924** | **0.923** |
+| | **LuminanceFloor** *(L\* only)* | **0.999** | **0.957** | 6.03 | 11.5° | 1.000 | 0.663 | **0.838** | 0.883 | 0.913 |
+| | **SemanticFloor** *(9 classes)* | — | — | — | — | 0.506 | 0.517 | 0.510 | 0.521 | 0.519 |
+
+See [docs/biomedical_validation.md](docs/biomedical_validation.md) for full details, controlled failure-mode tests, and bootstrap intervals.
+
+---
 
 ## Installation
 
@@ -20,25 +46,23 @@ pip install -e ".[viz,dev]"
 ## Quick Start
 
 ```python
-import numpy as np
 import c_floor
 
-# gt_images, pred_images: lists or arrays of (H, W, 3) sRGB images in [0, 1] or [0, 255]
-# X_train, X_test: annotation feature matrices (e.g., category presences + box maps)
-floor = c_floor.SemanticFloor(grid_size=32, squint=0.02).fit(X_train, images=train_images)
-floor_masks = floor.predict_masks(X_test)
+# 1. Fit a grayscale-only structural floor (zero test chroma used)
+lum_floor = c_floor.LuminanceFloor(grid_size=32, squint=0.02).fit(train_images)
+floor_masks, floor_gaps = lum_floor.predict_masks_and_gaps(test_images)
 
+# 2. Evaluate any model's RGB outputs against the floor
 report = c_floor.evaluate_families(
-    gt_images,
-    pred_images,
+    gt_images=test_images,
+    pred_images=model_outputs,
     floor_masks=floor_masks,
-    mean_masks=floor.mean_masks_,
     n_boot=2000,
 )
 
 for ch, stats in report["channels"].items():
     adv = stats["advantage_over_floor"]["two_way"]
-    print(f"{ch:6s}  model 2-way={stats['model']['two_way']:.3f}  "
+    print(f"{ch:6s}  model={stats['model']['two_way']:.3f}  "
           f"floor={stats['floor']['two_way']:.3f}  "
           f"diff={adv['diff']:+.3f} [{adv['ci_low']:+.3f}, {adv['ci_high']:+.3f}]")
 ```
@@ -46,12 +70,8 @@ for ch, stats in report["channels"].items():
 ## Running Tests
 
 ```bash
-pytest
+pytest -v
 ```
-
-## Biomedical Validation (`DermaMNIST` / HAM10000)
-
-See [docs/biomedical_validation.md](docs/biomedical_validation.md) for controlled and real-model (`TAESD`, `DermaConvAE`, `Gray2ColorUNet`) benchmarks on clinical dermoscopy, including a key `v0.2` design lesson: in medical domains where grayscale anatomy already locates the lesion blob, binary Otsu masks should be paired with `gap`, $\Delta E_{00}$, `hue_error`, and a **grayscale-to-colour structural floor** so models must beat colour inferred from grayscale morphology alone.
 
 ## License
 

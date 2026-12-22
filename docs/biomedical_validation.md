@@ -38,4 +38,27 @@ Script: [`examples/dermamnist_models_benchmark.py`](../examples/dermamnist_model
    - In natural scenes (COCO), object outlines and chromatic regions often diverge. In centered dermoscopy lesions, the lesion is both darker than surrounding skin *and* more chromatic than surrounding skin, so knowing the **grayscale outline alone** already tells `Gray2ColorUNet` *where* the chromatic mass sits (`0.90–0.92` binary two-way) even when it guesses the **wrong hue and strength**.
    - **Design rule for `c_floor` `v0.2`:**
      1. Always report **spatial Otsu masks (`two_way`, `matched_iou`) together with split strength (`gap`), perceptual distance ($\Delta E_{00}$), and rotation-invariant `hue_error`** — never mask shape alone.
-     2. Add a **Luminance-Conditioned / Grayscale-to-Colour Structural Floor** alongside the label-only `SemanticFloor` for medical imaging domains where grayscale anatomy strongly predicts where pigment lives: a model should have to beat *what can be inferred from grayscale structure alone* on $\Delta E_{00}$, `hue_error`, and chromatic `gap`!
+     2. Add a **Luminance-Conditioned / Grayscale-to-Colour Structural Floor (`LuminanceFloor`)** alongside the label-only `SemanticFloor` for medical imaging domains where grayscale anatomy strongly predicts where pigment or stain lives.
+
+---
+
+## Experiment 3 — `LuminanceFloor` (`v0.2`) on `DermaMNIST` + `PathMNIST` H&E Histopathology (`128×128`, `n = 150` each)
+Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_luminance_floor.py) (`500` train / `150` test per modality; pure-NumPy `LuminanceFloor` fits in ~26–33 s on CPU).
+
+- **`DermaMNIST` (7-class dermoscopy):** `LuminanceFloor` held-out $R^2$: `a* = +0.492`, `b* = +0.267`.
+- **`PathMNIST` (9-class H&E colon histopathology):** `LuminanceFloor` held-out $R^2$: **`a* = +0.666`**, **`b* = +0.450`** — two-thirds of spatial pink/purple (`a*`) H&E stain variance is already linearly predictable from grayscale `L*` morphology alone!
+
+| Modality | Model / Floor | Gray SSIM | RGB SSIM | $\Delta E_{00}$ | HueErr | `L` 2-way | `warm` 2-way | `b` 2-way | `a` 2-way | `chroma` 2-way |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **DermaMNIST** | **TAESD** *(pretrained SD VAE)* | 0.845 | 0.823 | **2.15** | **4.6°** | 0.992 | **0.995** | **0.997** | **0.978** | **0.977** |
+| | **LuminanceFloor** *(L\* only)* | **0.998** | **0.943** | 7.65 | 22.1° | 1.000 | 0.892 | 0.850 | 0.870 | 0.845 |
+| | **SemanticFloor** *(7 classes)* | — | — | — | — | 0.516 | 0.533 | 0.547 | 0.506 | 0.507 |
+| **PathMNIST** | **TAESD** *(pretrained SD VAE)* | 0.543 | 0.529 | **3.74** | **4.8°** | 0.989 | **0.805** | 0.826 | **0.924** | **0.923** |
+| | **LuminanceFloor** *(L\* only)* | **0.999** | **0.957** | 6.03 | 11.5° | 1.000 | 0.663 | **0.838** | 0.883 | 0.913 |
+| | **SemanticFloor** *(9 classes)* | — | — | — | — | 0.506 | 0.517 | 0.510 | 0.521 | 0.519 |
+
+### Key Takeaways from H&E Histopathology (`PathMNIST`)
+1. **Even RGB SSIM fails severely on H&E pathology:** `LuminanceFloor` (zero test chroma) scores **`RGB SSIM = 0.957`** vs. `TAESD`'s **`0.529`**, while incurring **~2.4× higher hue error (`11.5°` vs `4.8°`)** and **+61% higher $\Delta E_{00}$ (`6.03` vs `3.74`)**.
+2. **`LuminanceFloor` sets a genuinely hard floor for virtual H&E staining:** A linear ridge on grayscale `L*` already reaches **`0.838`** on `b*` (actually beating `TAESD`'s `0.826`!) and **`0.913`** on `chroma` — proving that raw spatial scores without a grayscale-structure floor vastly overstate how much real stain information a model recovered.
+
+![Combined DermaMNIST and PathMNIST showcase](assets/biomedical_cfloor_showcase.png)

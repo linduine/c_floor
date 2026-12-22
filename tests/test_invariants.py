@@ -11,6 +11,7 @@ from c_floor import (
     CHANNELS,
     DEFAULT_GRID,
     WARM_ANGLE,
+    LuminanceFloor,
     SemanticFloor,
     all_families,
     box_blur,
@@ -19,6 +20,7 @@ from c_floor import (
     delta_e,
     evaluate_families,
     evaluate_histograms,
+    extract_luminance_features,
     families,
     hue_error,
     iou_matrix,
@@ -298,3 +300,47 @@ def test_viz_plot_family_comparison(tmp_path):
     )
     assert out_png.exists() and out_png.stat().st_size > 0
     matplotlib.pyplot.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# 5. LuminanceFloor (grayscale-to-colour structural floor) invariants
+# ---------------------------------------------------------------------------
+
+
+def test_luminance_floor_ignores_test_chroma_and_roundtrips(tmp_path):
+    from skimage.color import lab2rgb
+
+    imgs = _synthetic_images(28, size=64, seed=21)
+    train_imgs, test_imgs = imgs[:20], imgs[20:]
+
+    lf = LuminanceFloor(grid_size=8, squint=0.02, seed=0).fit(train_imgs)
+    pred_orig = lf.predict_lab_grid(test_imgs)
+    assert pred_orig.shape == (8, 8, 8, 3)
+
+    # Destroy test chroma completely while preserving exact L* -> predictions must be identical.
+    grey_same_L = []
+    for im in test_imgs:
+        lab = to_lab(im)
+        lab_grey = np.zeros_like(lab)
+        lab_grey[..., 0] = lab[..., 0]
+        grey_same_L.append(np.clip(lab2rgb(lab_grey), 0.0, 1.0))
+
+    pred_grey = lf.predict_lab_grid(grey_same_L)
+    # Small numerical tolerance solely from lab2rgb -> rgb2lab sRGB gamut clipping on L*.
+    assert float(np.abs(pred_orig[..., 1:] - pred_grey[..., 1:]).max()) < 1e-2
+
+    masks, gaps = lf.predict_masks_and_gaps(test_imgs)
+    for ch in CHANNELS:
+        assert masks[ch].shape == (8, 64) and masks[ch].dtype == bool
+        assert gaps[ch].shape == (8,) and np.all(np.isfinite(gaps[ch]))
+
+    rgb_grid = lf.predict_rgb_grid(test_imgs)
+    assert rgb_grid.shape == (8, 8, 8, 3) and rgb_grid.min() >= 0.0 and rgb_grid.max() <= 1.0
+
+    # Save / load round-trip + parameter stamp guard.
+    cache_path = tmp_path / "lum_floor.npz"
+    lf.save(cache_path)
+    loaded = LuminanceFloor.load(cache_path, expected_squint=0.02, expected_grid_size=8)
+    assert np.allclose(pred_orig, loaded.predict_lab_grid(test_imgs))
+    with pytest.raises(ValueError):
+        LuminanceFloor.load(cache_path, expected_grid_size=16)

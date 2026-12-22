@@ -34,9 +34,11 @@ from .families import (
 )
 from .floor import (
     DEFAULT_ALPHAS,
+    LuminanceFloor,
     SemanticFloor,
     apply_ridge,
     consistency_check,
+    extract_luminance_features,
     fit_ridge,
     paint_from_boxes,
 )
@@ -56,7 +58,7 @@ from .metrics import (
     vw_corr,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
@@ -66,6 +68,7 @@ __all__ = [
     "DEFAULT_SQUINT",
     "LUMA_WEIGHTS",
     "WARM_ANGLE",
+    "LuminanceFloor",
     "SemanticFloor",
     "all_families",
     "apply_ridge",
@@ -85,6 +88,7 @@ __all__ = [
     "evaluate_families",
     "evaluate_histograms",
     "extract_family_masks",
+    "extract_luminance_features",
     "families",
     "family_swatch",
     "field_grid",
