@@ -108,7 +108,7 @@ pytest -v
 
 `c_floor` grew out of an independent 7T fMRI colour-decoding study on the Natural Scenes Dataset (MindEye2, 8 subjects, 213,000 trials; Neuroscience 2026 poster `LBP039.38`):
 
-- **Preprint:** Selezneva, N. (2026). *Is color in the human visual cortex chromatic or content-predictable?* Zenodo: [10.5281/zenodo.23973001](https://zenodo.org/records/23973001)
+- **Preprint:** Selezneva, N., & Goel, R. (2026). *Is color in the human visual cortex chromatic or content-predictable? A confound-controlled decoding study of the Natural Scenes Dataset.* Zenodo: [10.5281/zenodo.23973001](https://doi.org/10.5281/zenodo.23973001)
 - **NSD Methods Walkthrough:** [linduine.github.io/nsd-color-methods](https://linduine.github.io/nsd-color-methods/)
 
 ## License
