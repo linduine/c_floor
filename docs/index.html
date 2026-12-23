@@ -580,7 +580,7 @@
         </div>
         <div class="train-card">
           <strong>LPIPS &amp; CLIP / AlexNet similarity</strong>
-          Deep backbones are shape- and category-biased, rewarding any plausible stain or lesion colour even when image-specific colour is wrong.
+          ImageNet-trained CNN backbones exhibit strong texture bias (Geirhos et al., 2019), and deep embeddings entangle texture, category, and colour rather than isolating per-image chromatic fidelity.
         </div>
         <div class="train-card">
           <strong>FID / KID</strong>
@@ -600,8 +600,9 @@
       <strong>CIELAB</strong>, which separates brightness (<code>L*</code>, black = 0 to white = 100) cleanly from four
       colour axes: <strong>green&ndash;red</strong> (<code>a*</code>, e.g. pink eosin stain or red erythema in skin
       lesions), <strong>blue&ndash;yellow</strong> (<code>b*</code>, e.g. bluish-purple nuclei or blue-white veil vs.
-      warm yellow-tan skin), <strong>cool&ndash;warm</strong> (<code>warm</code>, tilted 75.4&deg; along the human
-      warm-orange vs. cool-blue axis), and <strong>colourfulness</strong> (<code>chroma</code>, how far a pixel sits
+      warm yellow-tan skin), <strong>cool&ndash;warm</strong> (<code>warm</code>, rotated 75.4&deg; in CIELAB
+      <code>a*&ndash;b*</code> &mdash; the circular mean of warm reference hues at 66.6&deg; pooled with the opposite
+      of cool reference hues at 84.8&deg;), and <strong>colourfulness</strong> (<code>chroma</code>, how far a pixel sits
       from pure grey).
       <br><br>
       Next, it applies a small Gaussian blur (<code>squint = 0.02</code>, about 2% of image height) — like squinting or
@@ -719,8 +720,8 @@
       patient still achieves high average IoU.
       <br><br>
       Instead, <code>c_floor</code> computes the pairwise IoU matrix between all predictions and all ground-truth masks
-      in the test set. For each pair <code>(i, i)</code>, it ranks the matched IoU against all unmatched predictions in
-      row <code>i</code> and all unmatched ground-truth masks in column <code>i</code>, then averages both directions
+      in the test set. For each image <code>i</code>, <code>per_image_scores()</code> ranks its matched diagonal IoU
+      <code>S[i, i]</code> against the <code>N &minus; 1</code> unmatched off-diagonal entries in row <code>i</code>
       (<code>two_way</code>). Ties receive half-credit (<code>0.5</code>, the Mann&ndash;Whitney convention), which
       holds any constant prediction strictly at <strong>0.500</strong> (chance). Select a model below, or click any row
       in the matrix to inspect its rank calculation.
@@ -1083,12 +1084,12 @@
         Three real neural models compared directly against <code>c_floor</code>'s two zero-colour baselines on the
         exact same <code>150</code> held-out DermaMNIST dermoscopy lesions (<code>128&times;128</code>).
         On this vivid pink-red melanoma, <code>Gray2ColorUNet</code> (never saw test colour) achieves
-        <strong>higher grayscale SSIM (0.904 vs. 0.840) and higher RGB SSIM (0.875 vs. 0.820) than TAESD</strong>
-        while painting the lesion dull brown (collapsing <code>a*</code> split gap from <code>21.1</code> &rarr;
-        <code>8.7</code>). Adding <code>LuminanceFloor</code> makes the separation even clearer:
-        <code>DermaConvAE</code> (<code>a* 2-way = 0.803</code>) actually falls <strong>below</strong> linear
-        <code>LuminanceFloor</code> (<code>0.873</code>), whereas <code>TAESD</code> (<code>0.983</code>,
-        <code>HueErr = 4.4&deg;</code>) clears both floors decisively:
+        <strong>higher grayscale SSIM (0.893 vs. 0.845) and higher RGB SSIM (0.866 vs. 0.823) than TAESD</strong>
+        while shifting the lesion toward brown (collapsing <code>a*</code> split gap from <code>24.2</code> &rarr;
+        <code>13.8</code>). Adding <code>LuminanceFloor</code> makes the separation clear:
+        <code>DermaConvAE</code> (<code>a* 2-way = 0.767</code>) falls <strong>below</strong> linear
+        <code>LuminanceFloor</code> (<code>0.870</code>), whereas <code>TAESD</code> (<code>0.978</code>,
+        <code>HueErr = 4.6&deg;</code>) clears both floors:
       </p>
 
       <div class="train-steps" id="derma-model-cards" style="margin-bottom:16px; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));"></div>
@@ -1152,7 +1153,7 @@ report = c_floor.evaluate_families(
 
 </div>
 
-<script src="walkthrough_data.js?v=6"></script>
+<script src="walkthrough_data.js?v=7"></script>
 <script>
 (function () {
   const DATA = window.CFLOOR_WALKTHROUGH_DATA;
@@ -1799,13 +1800,12 @@ report = c_floor.evaluate_families(
     let mwSum = 0, naiveSum = 0;
     for (let i = 0; i < N; i++) {
       const d = M[i][i];
-      let rb = 0, rt = 0, cb = 0, ct = 0;
+      let rb = 0, rt = 0;
       for (let j = 0; j < N; j++) {
         if (j !== i) { if (d > M[i][j]) rb++; else if (d === M[i][j]) rt++; }
-        if (j !== i) { if (d > M[j][i]) cb++; else if (d === M[j][i]) ct++; }
       }
-      mwSum += 0.5 * ((rb + 0.5 * rt) / (N - 1) + (cb + 0.5 * ct) / (N - 1));
-      naiveSum += 0.5 * ((rb + rt) / (N - 1) + (cb + ct) / (N - 1));
+      mwSum += (rb + 0.5 * rt) / (N - 1);
+      naiveSum += (rb + rt) / (N - 1);
     }
     const mwScore = mwSum / N, naiveScore = naiveSum / N;
 
@@ -1847,7 +1847,7 @@ report = c_floor.evaluate_families(
       exp.innerHTML = `<strong>Row Img ${selectedRow+1}:</strong> Because the constant model outputs the same mask every time, all 6 predictions tie (<code>${d.toFixed(2)}</code>). A naive <code>&ge;</code> rule counts all 5 ties as wins (inflating the score to <strong>${naiveScore.toFixed(3)}</strong>). Half-credit ties hold it strictly at <strong>0.500</strong>.`;
     } else if (twRegime === "good") {
       exp.className = "note-box";
-      exp.innerHTML = `<strong>Look at row Img ${selectedRow+1}:</strong> Its own prediction (<code>${d.toFixed(2)}</code>) easily beats all ${rb}/${N-1} other predictions. Across every row and column, the overall score is <strong>${mwScore.toFixed(3)}</strong>.`;
+      exp.innerHTML = `<strong>Row Img ${selectedRow+1}:</strong> Its own prediction (<code>${d.toFixed(2)}</code>) beats all ${rb}/${N-1} distractors in this row. Averaged across all ${N} rows, the score is <strong>${mwScore.toFixed(3)}</strong>.`;
     } else {
       exp.className = "note-box";
       exp.innerHTML = `<strong>Look at row Img ${selectedRow+1}:</strong> Its own prediction (<code>${d.toFixed(2)}</code>) only beats ${rb}/${N-1} distractors, so random outputs stay right around chance (<code>~0.50</code>).`;
@@ -1917,8 +1917,9 @@ report = c_floor.evaluate_families(
       `;
     };
     const modelRows = [
-      { name: "<strong>TAESD</strong> (real pretrained VAE)", r: p.taesd, cls: "highlight-good", bestCol: "color", note: "Beats floor on colour; softened edges hurt SSIM" },
-      { name: "<strong>LuminanceFloor</strong> (grayscale-only floor)", r: p.lum_floor_sharp, cls: "highlight-bad", bestCol: "all3", note: "Zero test colour, yet wins all 3 std metrics via sharp L*" }
+      ...(p.taesd_matched_L ? [{ name: "<strong>TAESD (matched true L*)</strong> + TAESD chroma", r: p.taesd_matched_L, cls: "highlight-good", bestCol: "color", note: "Same sharp L* as floor; 2.4× better hue, yet RGB SSIM still ties floor" }] : []),
+      { name: "<strong>TAESD</strong> (raw unmodified VAE)", r: p.taesd, cls: "highlight-good", bestCol: "color", note: "Preserves stain (4.8° hue), softened edges drop raw SSIM" },
+      { name: "<strong>LuminanceFloor</strong> (grayscale-only floor)", r: p.lum_floor_sharp, cls: "highlight-bad", bestCol: "all3", note: "Zero test colour; ties matched-L* TAESD on RGB SSIM and beats raw TAESD on all 3" }
     ];
     const stressRows = [
       { name: "Pure black &amp; white (<code>a*=0, b*=0</code>)", r: p.grayscale, cls: "highlight-bad", bestCol: "ssim", note: "Zero colour, still beats VAE on RGB SSIM" },

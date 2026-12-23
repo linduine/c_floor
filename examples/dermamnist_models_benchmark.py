@@ -252,8 +252,8 @@ def main() -> None:
     all_labels = np.asarray(raw_labels, dtype=int)
 
     rng = np.random.default_rng(0)
-    perm = rng.permutation(len(all_imgs))
-    tr_idx, te_idx = perm[:500], perm[500:650]
+    pick = rng.choice(len(all_imgs), size=650, replace=False)
+    tr_idx, te_idx = pick[:500], pick[500:650]
     train_imgs, train_labels = all_imgs[tr_idx], all_labels[tr_idx]
     test_imgs, test_labels = all_imgs[te_idx], all_labels[te_idx]
 
