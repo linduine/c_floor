@@ -401,3 +401,25 @@ def test_color_histogram_partition_and_semantic_palette_floor(tmp_path):
     sf2 = SemanticFloor.load(p, expected_grid_size=8, expected_channels=["a"])
     assert np.allclose(pred_raw, sf2.predict_histograms(X[24:]))
 
+
+def test_top1_and_two_way_on_tied_similarity_matrices():
+    from c_floor import per_image_scores, retrieval_scores
+
+    # Entirely tied N x N similarity matrix must score chance: top1 = 1/N, two_way = 0.5.
+    n = 10
+    tied_mat = np.full((n, n), 0.42, dtype=np.float64)
+    top1, tw = retrieval_scores(tied_mat)
+    assert tw == pytest.approx(0.5)
+    assert top1 == pytest.approx(1.0 / n)
+
+    # Partial tie at the top (row 0 tied with 1 distractor -> 0.5 top-1 credit;
+    # row 1 uniquely highest -> 1.0; row 2 strictly beaten -> 0.0).
+    partial = np.array([
+        [0.8, 0.8, 0.2],
+        [0.1, 0.9, 0.3],
+        [0.9, 0.5, 0.4],
+    ], dtype=np.float64)
+    pi = per_image_scores(partial)
+    assert np.allclose(pi["top1"], [0.5, 1.0, 0.0])
+
+

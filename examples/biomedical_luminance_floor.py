@@ -196,12 +196,36 @@ def evaluate_domain(
 
     # Evaluate LuminanceFloor Lab through the exact same squint_grid pipeline as gt and TAESD
     lum_lab_flat = np.stack([to_lab(c_floor.squint_grid(im, grid_size)).reshape(-1, 3) for im in lum_full_rgb])
+    lum_masks_same_pipe = c_floor.extract_family_masks(
+        lum_full_rgb, grid_size=grid_size, squint=0.02
+    )["masks"]
+
+    # Matched true-L* control: combine ground-truth L* with TAESD's predicted (a*, b*) chroma
+    taesd_matched_L = np.empty_like(taesd_preds)
+    for i in range(len(test_imgs)):
+        gl = to_lab(test_imgs[i])
+        pl = to_lab(taesd_preds[i])
+        taesd_matched_L[i] = np.clip(
+            lab2rgb(np.concatenate([gl[..., :1], pl[..., 1:]], axis=-1)), 0.0, 1.0
+        )
+    taesd_matched_lab = np.stack(
+        [to_lab(c_floor.squint_grid(im, grid_size)).reshape(-1, 3) for im in taesd_matched_L]
+    )
+
+    def _psnr_and_r(preds_rgb):
+        psnrs = [
+            10.0 * np.log10(1.0 / max(float(np.mean((g - p) ** 2)), 1e-12))
+            for g, p in zip(test_imgs, preds_rgb)
+        ]
+        corrs = [float(np.corrcoef(g.ravel(), p.ravel())[0, 1]) for g, p in zip(test_imgs, preds_rgb)]
+        return float(np.mean(psnrs)), float(np.mean(corrs))
 
     def _scores(preds_rgb, preds_lab_flat, floor_masks_ref):
         ssim_gray = float(np.mean([ssim(luma(g), luma(p), data_range=1.0) for g, p in zip(test_imgs, preds_rgb)]))
         ssim_rgb = float(
             np.mean([ssim(g, p, data_range=1.0, channel_axis=-1) for g, p in zip(test_imgs, preds_rgb)])
         )
+        psnr_db, pearson_r = _psnr_and_r(preds_rgb)
         mean_de = float(np.mean([delta_e(a, b).mean() for a, b in zip(gt_lab, preds_lab_flat)]))
         mean_hue = float(np.nanmean(hue_error(gt_lab[..., 1:], preds_lab_flat[..., 1:])))
         rep = evaluate_families(
@@ -211,12 +235,14 @@ def evaluate_domain(
             mean_masks=sem_floor.mean_masks_,
             grid_size=grid_size,
             squint=0.02,
-            n_boot=1000,
+            n_boot=2000,
             seed=0,
         )
         return {
             "ssim_gray": ssim_gray,
             "ssim_rgb": ssim_rgb,
+            "psnr_db": psnr_db,
+            "pearson_r": pearson_r,
             "delta_e00": mean_de,
             "hue_error_deg": mean_hue,
             "channels": {
@@ -230,27 +256,33 @@ def evaluate_domain(
             },
         }
 
-    # Evaluate TAESD vs LuminanceFloor, and LuminanceFloor vs SemanticFloor
-    taesd_vs_lum = _scores(taesd_preds, taesd_lab, lum_masks)
+    # Evaluate TAESD (raw + matched true L*) vs LuminanceFloor, and LuminanceFloor vs SemanticFloor
+    taesd_vs_lum = _scores(taesd_preds, taesd_lab, lum_masks_same_pipe)
+    taesd_matched_vs_lum = _scores(taesd_matched_L, taesd_matched_lab, lum_masks_same_pipe)
     lum_vs_sem = _scores(lum_full_rgb, lum_lab_flat, sem_masks)
 
     print(
-        f"  {'Model / Floor':30s} {'SSIM-G':>6s} {'SSIM-C':>6s} {'dE00':>6s} {'HueErr':>7s} | "
+        f"  {'Model / Floor':30s} {'SSIM-G':>6s} {'SSIM-C':>6s} {'PSNR':>6s} {'r':>5s} {'dE00':>6s} {'HueErr':>7s} | "
         + " ".join(f"{ch:>6s}" for ch in CHANNELS)
     )
     for label, sc in (
-        ("TAESD (pretrained SD VAE)", taesd_vs_lum),
+        ("TAESD (raw SD VAE)", taesd_vs_lum),
+        ("TAESD (matched true L*)", taesd_matched_vs_lum),
         ("LuminanceFloor (L* only)", lum_vs_sem),
     ):
         tws = [sc["channels"][ch]["two_way"] for ch in CHANNELS]
         print(
-            f"  {label:30s} {sc['ssim_gray']:6.3f} {sc['ssim_rgb']:6.3f} "
+            f"  {label:30s} {sc['ssim_gray']:6.3f} {sc['ssim_rgb']:6.3f} {sc['psnr_db']:6.1f} {sc['pearson_r']:5.3f} "
             f"{sc['delta_e00']:6.2f} {sc['hue_error_deg']:6.1f}° | "
             + " ".join(f"{v:6.3f}" for v in tws)
         )
+    print("  TAESD - LuminanceFloor [95% CI, 2000 boot]:")
+    for ch in CHANNELS:
+        a = taesd_vs_lum["channels"][ch]["adv_two_way"]
+        print(f"    {ch:6s}: {a['diff']:+.3f} [{a['ci_low']:+.3f}, {a['ci_high']:+.3f}]")
     sem_tws = [lum_vs_sem["channels"][ch]["floor_two_way"] for ch in CHANNELS]
     print(
-        f"  {'SemanticFloor (labels only)':30s} {'—':>6s} {'—':>6s} {'—':>6s} {'—':>7s} | "
+        f"  {'SemanticFloor (labels only)':30s} {'—':>6s} {'—':>6s} {'—':>6s} {'—':>5s} {'—':>6s} {'—':>7s} | "
         + " ".join(f"{v:6.3f}" for v in sem_tws)
     )
 
@@ -282,6 +314,7 @@ def evaluate_domain(
             "b": float(lum_floor.fit_b_["held_out_r2"]),
         },
         "taesd_vs_luminance_floor": taesd_vs_lum,
+        "taesd_matched_L_vs_luminance_floor": taesd_matched_vs_lum,
         "luminance_floor_vs_semantic_floor": lum_vs_sem,
     }
     return res, showcase

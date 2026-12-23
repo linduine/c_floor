@@ -46,19 +46,28 @@ def per_image_scores(sim_matrix: np.ndarray) -> dict[str, np.ndarray]:
     correct = np.diag(S)[:, None]
     beats = (off < correct).mean(axis=1)
     tied = (off == correct).mean(axis=1)
+    strict_above = (off > correct).sum(axis=1)
+    tied_count = (off == correct).sum(axis=1)
+    top1 = np.where(strict_above == 0, 1.0 / (1.0 + tied_count), 0.0)
     return {
         "matched": correct[:, 0].copy(),
         "mismatch": off.mean(axis=1),
         "two_way": beats + 0.5 * tied,
         "tied": tied,
-        "rank": (off > correct).sum(axis=1),
+        "rank": strict_above,
+        "top1": top1,
     }
 
 
 def retrieval_scores(sim_matrix: np.ndarray) -> tuple[float, float]:
-    """Return ``(top1_accuracy, mean_two_way)`` from a square similarity matrix."""
+    """Return ``(top1_accuracy, mean_two_way)`` from a square similarity matrix.
+
+    Ties at rank 0 receive fractional credit ``1 / (1 + n_tied)`` (expected
+    top-1 under uniform tie-breaking), so an all-tied similarity matrix scores
+    ``1 / N`` (chance) rather than ``1.0``.
+    """
     d = per_image_scores(sim_matrix)
-    return float((d["rank"] == 0).mean()), float(d["two_way"].mean())
+    return float(d["top1"].mean()), float(d["two_way"].mean())
 
 
 def corr_columns(A: np.ndarray, B: np.ndarray) -> np.ndarray:

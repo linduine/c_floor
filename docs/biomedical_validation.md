@@ -78,7 +78,7 @@ To separate edge sharpness from colour fidelity, we compared `TAESD` both unmodi
 | `LuminanceFloor` (`32×32` blurred `L*` + predicted `a*b*`) | 0.435 | 0.436 | 20.7 dB | 0.805 | 6.32 | 11.4° |
 
 Summary of the control audit:
-- Under matched true `L*`, RGB SSIM still cannot separate `LuminanceFloor` (`0.957`) from `TAESD` (`0.956`), despite `TAESD` having less than half the hue error (`4.7°` vs. `11.1°`) and half the $\Delta E_{00}$ (`2.23` vs. `4.66`). Pure grayscale (`0.937`) sits `0.019` below `TAESD (matched L*)`.
+- Under matched true `L*`, RGB SSIM yields nearly identical mean scores for `LuminanceFloor` (`0.957`) and `TAESD` (`0.956`), despite `TAESD` having less than half the hue error (`4.7°` vs. `11.1°`) and half the $\Delta E_{00}$ (`2.23` vs. `4.66`). Pure grayscale (`0.937`) sits `0.019` below `TAESD (matched L*)`.
 - Once luminance is matched, PSNR (`31.2` vs. `27.9 dB`) and Pearson `r` (`0.986` vs. `0.973`) do rank `TAESD` correctly; they flip only on raw unmodified outputs (`21.9` vs. `27.9 dB`; `0.825` vs. `0.973`) because `TAESD` softens edges.
 - Replacing `LuminanceFloor`'s full-resolution `L*` with its native `32×32` `L*` grid lowers RGB SSIM from `0.957` to `0.436` with the exact same predicted chroma, showing how strongly edge sharpness drives the score. This matters in virtual staining, where an unstained input already supplies exact grayscale boundaries.
 

@@ -72,7 +72,7 @@ A natural objection when comparing a grayscale-conditioned floor against an auto
 | **`TAESD` (raw unmodified VAE output)** | 0.529 | 21.9 dB | 0.825 | 3.74 | 4.8° |
 | *Edge check:* `LuminanceFloor` (`32×32` blurred `L*` + predicted chroma) | 0.436 | 20.7 dB | 0.805 | 6.32 | 11.4° |
 
-Even under matched true `L*`, RGB SSIM cannot separate `LuminanceFloor` (`0.957`, zero test colour) from `TAESD` (`0.956`) despite `TAESD`'s 2.4× lower hue error (`4.7°` vs. `11.1°`) and 2.1× lower $\Delta E_{00}$ (`2.23` vs. `4.66`), and pure grayscale (`0.937`) sits within `0.019` of `TAESD`. Once luminance is matched, PSNR (`31.2` vs. `27.9 dB`) and Pearson `r` (`0.986` vs. `0.973`) do rank `TAESD` correctly — they flip only on raw unmodified outputs (`21.9` vs. `27.9 dB`; `0.825` vs. `0.973`) because `TAESD` softens edges.
+Even under matched true `L*`, RGB SSIM yields nearly identical mean scores for `LuminanceFloor` (`0.957`, zero test colour) and `TAESD` (`0.956`) despite `TAESD`'s 2.4× lower hue error (`4.7°` vs. `11.1°`) and 2.1× lower $\Delta E_{00}$ (`2.23` vs. `4.66`), and pure grayscale (`0.937`) sits within `0.019` of `TAESD`. Once luminance is matched, PSNR (`31.2` vs. `27.9 dB`) and Pearson `r` (`0.986` vs. `0.973`) do rank `TAESD` correctly — they flip only on raw unmodified outputs (`21.9` vs. `27.9 dB`; `0.825` vs. `0.973`) because `TAESD` softens edges.
 
 ![Sanity check: grayscale and hue-inverted H&E controls vs TAESD on RGB SSIM](docs/assets/rgb_ssim_trap_he.png)
 

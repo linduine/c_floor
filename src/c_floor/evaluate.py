@@ -112,7 +112,7 @@ def evaluate_families(
                 "mismatched_iou_mean": float(pi_model["mismatch"].mean()),
                 "mismatched_iou_median": float(np.median(pi_model["mismatch"])),
                 "two_way": float(pi_model["two_way"].mean()),
-                "top1": float((pi_model["rank"] == 0).mean()),
+                "top1": float(pi_model["top1"].mean()),
                 "centroid_shift_median": float(np.median(shift)),
             },
             "gt_gap_median": float(np.median(gt["gaps"][ch])),
@@ -144,7 +144,7 @@ def evaluate_families(
                 "matched_iou_mean": float(pi_floor["matched"].mean()),
                 "matched_iou_median": float(np.median(pi_floor["matched"])),
                 "two_way": float(pi_floor["two_way"].mean()),
-                "top1": float((pi_floor["rank"] == 0).mean()),
+                "top1": float(pi_floor["top1"].mean()),
             }
             ch_res["advantage_over_floor"] = {
                 "matched_iou": boot_mean_diff(
