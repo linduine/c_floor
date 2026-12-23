@@ -14,23 +14,44 @@
 
 ```bash
 pip install "git+https://github.com/linduine/c_floor.git"
+# For diagnostic plots, also install matplotlib (or `pip install -e ".[viz,dev]"` locally)
 ```
 
 ```python
 import c_floor
+from c_floor.viz import plot_family_comparison
 
-# 1. Fit a grayscale-only structural floor (zero test colour access)
+# 1. Fit a grayscale-only floor on training RGB images (never sees test colour)
+#    grid_size=32: majority-vote mask grid; squint=0.02: Gaussian blur (2% of image height)
 floor = c_floor.LuminanceFloor(grid_size=32, squint=0.02).fit(train_images)
-floor_masks, floor_gaps = floor.predict_masks_and_gaps(test_images)
+floor_masks, _ = floor.predict_masks_and_gaps(test_images)
 
-# 2. Score any model's RGB outputs against the floor with 95% image-level bootstrap CIs
+# 2. Score your model's RGB outputs against the floor
+#    n_boot=2000: image-level bootstrap resamples for the 95% CI on (model - floor)
 report = c_floor.evaluate_families(
     gt_images=test_images,
     pred_images=model_outputs,
     floor_masks=floor_masks,
     n_boot=2000,
 )
+
+for ch, stats in report["channels"].items():
+    adv = stats["advantage_over_floor"]["two_way"]
+    print(
+        f"{ch:6s}  model={stats['model']['two_way']:.3f}  "
+        f"floor={stats['floor']['two_way']:.3f}  "
+        f"diff={adv['diff']:+.3f} [{adv['ci_low']:+.3f}, {adv['ci_high']:+.3f}]"
+    )
+
+# 3. Visual inspection: compare ground truth vs. model across all 5 CIELAB family splits
+plot_family_comparison(
+    [test_images[0], model_outputs[0]],
+    labels=["Ground truth", "Model"],
+    save_path="family_comparison.png",
+)
 ```
+
+For label-only baselines (palette histograms or spatial masks), use `c_floor.SemanticFloor().fit(X_train, images=train_images)` with `predict_histograms()` / `predict_masks()`, and pair with `c_floor.delta_e()` and `c_floor.hue_error()` for perceptual colour distance and hue error.
 
 For local development with plots and tests: `git clone https://github.com/linduine/c_floor.git && cd c_floor && pip install -e ".[viz,dev]" && pytest -v`.
 
