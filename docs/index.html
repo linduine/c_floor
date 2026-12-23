@@ -443,10 +443,11 @@
     <div class="eyebrow">c_floor &middot; Interactive Walkthrough</div>
     <h1>Does your model actually recover colour — or is it just guessing?</h1>
     <p class="lead">
-      When an AI model reconstructs or colourises a medical image, standard scores like <strong>RGB SSIM</strong>
-      mostly reward sharp black-and-white outlines. Even turning a pink pathology slide completely grey or bright green
-      can still get a high RGB SSIM. Below is a step-by-step walkthrough of how <code>c_floor</code> separates real
-      colour from educated guesses.
+      When an image reconstruction looks colourful, how much of that colour was actually recovered from the input
+      &mdash; versus inferred from labels or grayscale structure? Standard scores like RGB SSIM, PSNR, and Pearson
+      correlation are heavily driven by brightness edges and can rank a zero-colour baseline above a model that
+      preserved true colour. Below is a step-by-step walkthrough of how <code>c_floor</code> separates recovered colour
+      from structural and semantic priors.
     </p>
     <div class="links-row">
       <a class="pill-link" href="https://github.com/linduine/c_floor" target="_blank" rel="noopener">GitHub Repo</a>
@@ -484,12 +485,12 @@
 
   <!-- MOTIVATION -->
   <section id="why">
-    <div class="step-badge">THE PROBLEM</div>
-    <h2>An example of how RGB SSIM can mislead</h2>
+    <div class="step-badge">SANITY CHECK</div>
+    <h2>Why standard reconstruction scores miss colour failure</h2>
     <p class="plain">
       Pick a real clinical image below and drag the sliders to wash out or flip its colours. Standard reconstruction
-      scores — including <strong>RGB SSIM</strong>, PSNR, and Pearson correlation — stay high even when the image is
-      purely grayscale or bright green, because the sharp cell and lesion edges remain in the same place.
+      scores — including RGB SSIM, PSNR, and Pearson correlation — are strongly driven by sharp luminance edges, so
+      they can remain high even when colour is removed or inverted.
     </p>
 
     <div class="btn-group" id="modality-tabs">
