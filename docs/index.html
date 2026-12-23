@@ -447,7 +447,7 @@
       &mdash; versus inferred from labels or grayscale structure? Even when luminance is matched identically,
       <strong>RGB SSIM</strong> yields nearly identical mean scores for a zero-colour baseline and a real VAE with
       2.4&times; better hue accuracy, while <strong>PSNR</strong> and <strong>Pearson correlation</strong> flip on raw
-      outputs whenever edges soften. Below is a step-by-step walkthrough of how <code>c_floor</code> separates recovered
+      outputs when edges are softened, as with TAESD here. Below is a step-by-step walkthrough of how <code>c_floor</code> separates recovered
       colour from structural and semantic priors.
     </p>
     <div class="links-row">
