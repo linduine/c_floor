@@ -1,6 +1,6 @@
-# Biomedical Validation & Design Notes (`DermaMNIST` / HAM10000)
+# Biomedical Validation & Design Notes (`DermaMNIST` & `PathMNIST` H&E Histopathology)
 
-*Recorded December 22, 2026 — first non-NSD validation of `c_floor` on clinical dermoscopy.*
+*Recorded December 22–23, 2026 — biomedical validation of `c_floor` on clinical dermoscopy (`DermaMNIST` / HAM10000) and H&E colorectal histopathology (`PathMNIST`).*
 
 ## Why Dermoscopy?
 In clinical dermatology, colour variegation is directly diagnostic (the **C** in the ABCDE melanoma criteria: erythema/redness, blue-white veil, brown/black asymmetry). Standard structural metrics such as grayscale SSIM (and even channel-averaged RGB SSIM, where R/G/B remain ~80–90% luminance-correlated) can give near-ceiling scores to models that preserve lesion borders while hallucinating generic skin/nevus colour.
@@ -51,27 +51,27 @@ Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_lumina
 | Modality | Model / Floor | Gray SSIM | RGB SSIM | $\Delta E_{00}$ | HueErr | `L` 2-way | `warm` 2-way | `b` 2-way | `a` 2-way | `chroma` 2-way |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **DermaMNIST** | **TAESD** *(pretrained SD VAE)* | 0.845 | 0.823 | **2.15** | **4.6°** | 0.992 | **0.995** | **0.997** | **0.978** | **0.977** |
-| | **LuminanceFloor** *(L\* only)* | **0.998** | **0.943** | 7.65 | 22.1° | 1.000 | 0.892 | 0.850 | 0.870 | 0.845 |
+| | **LuminanceFloor** *(L\* only)* | **0.998** | **0.943** | 7.55 | 22.0° | 1.000 | 0.892 | 0.850 | 0.870 | 0.845 |
 | | **SemanticFloor** *(7 classes)* | — | — | — | — | 0.516 | 0.533 | 0.547 | 0.506 | 0.507 |
 | **PathMNIST** | **TAESD** *(pretrained SD VAE)* | 0.543 | 0.529 | **3.74** | **4.8°** | 0.989 | **0.805** | 0.826 | **0.924** | **0.923** |
-| | **LuminanceFloor** *(L\* only)* | **0.999** | **0.957** | 6.03 | 11.5° | 1.000 | 0.663 | **0.838** | 0.883 | 0.913 |
+| | **LuminanceFloor** *(L\* only)* | **0.999** | **0.957** | 4.66 | 11.1° | 1.000 | 0.663 | **0.838** | 0.883 | 0.913 |
 | | **SemanticFloor** *(9 classes)* | — | — | — | — | 0.506 | 0.517 | 0.510 | 0.521 | 0.519 |
 
 ### Key Takeaways from H&E Histopathology (`PathMNIST`)
-1. **Even RGB SSIM fails severely on H&E pathology:** `LuminanceFloor` (zero test chroma) scores **`RGB SSIM = 0.957`** vs. `TAESD`'s **`0.529`**, while incurring **~2.4× higher hue error (`11.5°` vs `4.8°`)** and **+61% higher $\Delta E_{00}$ (`6.03` vs `3.74`)**.
+1. **Even RGB SSIM fails severely on H&E pathology:** `LuminanceFloor` (zero test chroma) scores **`RGB SSIM = 0.957`** vs. `TAESD`'s **`0.529`**, while incurring **~2.3× higher hue error (`11.1°` vs `4.8°`)** and **+25% higher $\Delta E_{00}$ (`4.66` vs `3.74`)** under the unified `squint_grid` Lab pipeline.
 2. **`LuminanceFloor` sets a genuinely hard floor for virtual H&E staining:** A linear ridge on grayscale `L*` already reaches **`0.838`** on `b*` (actually beating `TAESD`'s `0.826`!) and **`0.913`** on `chroma` — proving that raw spatial scores without a grayscale-structure floor vastly overstate how much real stain information a model recovered.
 
 ### RGB SSIM Falsification Audit (`PathMNIST`, `n = 150`)
 To separate high-frequency edge sharpness from true chromatic fidelity (and verify no bug or colour leakage inflated `LuminanceFloor`'s RGB SSIM), we audited four explicit controls on the same `150` H&E histopathology tiles:
 
-| Control / Model | Gray SSIM | RGB SSIM | $\Delta E_{00}$ | Hue Error |
-| :--- | :---: | :---: | :---: | :---: |
-| **Pure black-and-white (`a* = 0, b* = 0`)** | 0.999 | **0.937** | 19.43 | 90.0° |
-| **Inverted hue (`-a*, -b*`: pink/purple H&E turned bright GREEN)** | 0.980 | **0.750** | 38.33 | 179.5° |
-| **`LuminanceFloor` (exact full-res `L*` + predicted `a*b*`)** | 0.999 | **0.957** | 4.66 | 11.1° |
-| **`LuminanceFloor` (`32×32` blurred `L*` + predicted `a*b*`)** | 0.435 | 0.436 | 6.32 | 11.4° |
-| **`TAESD` (pretrained SD VAE — real H&E stain, softened nuclei)** | 0.543 | **0.529** | **3.74** | **4.8°** |
+| Control / Model | Gray SSIM | RGB SSIM | PSNR | Pearson `r` | $\Delta E_{00}$ | Hue Error |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Pure black-and-white (`a* = 0, b* = 0`)** | 0.999 | **0.937** | 19.4 dB | **0.738** | 19.43 | 90.0° |
+| **Inverted hue (`-a*, -b*`: pink/purple H&E turned bright GREEN)** | 0.980 | **0.750** | 12.5 dB | 0.221 | 38.33 | 179.5° |
+| **`LuminanceFloor` (exact full-res `L*` + predicted `a*b*`)** | 0.999 | **0.957** | **27.9 dB** | **0.973** | 4.66 | 11.1° |
+| **`LuminanceFloor` (`32×32` blurred `L*` + predicted `a*b*`)** | 0.435 | 0.436 | 20.7 dB | 0.805 | 6.32 | 11.4° |
+| **`TAESD` (pretrained SD VAE — real H&E stain, softened nuclei)** | 0.543 | **0.529** | 21.9 dB | 0.825 | **3.74** | **4.8°** |
 
-- **Two simultaneous lessons:** (a) Even a **pure black-and-white** H&E slide scores **`RGB SSIM = 0.937`**, and **inverting pink/purple H&E to bright green** (`HueErr = 179.5°`) still scores **`0.750`** — beating `TAESD` (`0.529`), which preserved the real stain (`HueErr = 4.8°`); (b) comparing `LuminanceFloor` with sharp vs. blurred `L*` (`0.957` vs. `0.436`) proves RGB SSIM is overwhelmingly driven by high-frequency grayscale edge sharpness rather than chroma, which is especially dangerous in **virtual staining** where the unstained input already supplies exact grayscale edges.
+- **Three simultaneous lessons:** (a) Even a **pure black-and-white** H&E slide scores **`RGB SSIM = 0.937`** and **`Pearson r = 0.738`**, and **inverting pink/purple H&E to bright green** (`HueErr = 179.5°`) still scores **`RGB SSIM = 0.750`** — beating `TAESD` (`0.529`), which preserved the real stain (`HueErr = 4.8°`); (b) while PSNR and Pearson `r` do catch gross green inversion (`12.5 dB`, `r = 0.221`), **all three** (`RGB SSIM = 0.957`, `PSNR = 27.9 dB`, `Pearson r = 0.973`) still rank our grayscale-only `LuminanceFloor` far above `TAESD` (`0.529`, `21.9 dB`, `0.825`) despite 2.3× worse hue error; (c) comparing `LuminanceFloor` with sharp vs. blurred `L*` (`0.957` vs. `0.436`, `27.9` vs. `20.7 dB`) proves these metrics are overwhelmingly driven by high-frequency grayscale edge sharpness rather than chroma, which is especially dangerous in **virtual staining** where the unstained input already supplies exact grayscale edges.
 
 ![Combined DermaMNIST and PathMNIST showcase](assets/biomedical_cfloor_showcase.png)

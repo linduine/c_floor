@@ -1,4 +1,4 @@
-"""c_floor: Chromatic and spatial color-fidelity evaluation against a semantic floor."""
+"""c_floor: Chromatic and spatial color-fidelity evaluation against semantic and grayscale-structure floors."""
 
 from .color import (
     CHANNELS,

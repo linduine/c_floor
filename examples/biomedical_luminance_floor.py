@@ -174,10 +174,9 @@ def evaluate_domain(
 
     taesd_preds = run_taesd(test_imgs)
 
-    # Ground-truth Lab at 32x32 linear-light squint grid
+    # Ground-truth and TAESD Lab at 32x32 linear-light squint grid
     gt_lab = np.stack([to_lab(c_floor.squint_grid(im, grid_size)).reshape(-1, 3) for im in test_imgs])
     taesd_lab = np.stack([to_lab(c_floor.squint_grid(im, grid_size)).reshape(-1, 3) for im in taesd_preds])
-    lum_lab_flat = lum_lab_grids.reshape(len(test_imgs), -1, 3)
 
     # Reconstruct full-res LuminanceFloor RGB (exact patient L* + upsampled floor a*b*) for fair SSIM & viz
     from skimage.color import lab2rgb
@@ -194,6 +193,9 @@ def evaluate_domain(
         )
         merged = np.concatenate([gt_full_lab[..., :1], ab_up], axis=-1)
         lum_full_rgb[i] = np.clip(lab2rgb(merged), 0.0, 1.0)
+
+    # Evaluate LuminanceFloor Lab through the exact same squint_grid pipeline as gt and TAESD
+    lum_lab_flat = np.stack([to_lab(c_floor.squint_grid(im, grid_size)).reshape(-1, 3) for im in lum_full_rgb])
 
     def _scores(preds_rgb, preds_lab_flat, floor_masks_ref):
         ssim_gray = float(np.mean([ssim(luma(g), luma(p), data_range=1.0) for g, p in zip(test_imgs, preds_rgb)]))

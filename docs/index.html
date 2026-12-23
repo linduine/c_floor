@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>c_floor — How It Works (Interactive Walkthrough)</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --card: #ffffff;
+    --ink: #111827;
+    --muted: #4b5563;
+    --subtle: #6b7280;
+    --border: #e5e7eb;
+    --accent: #047857;
+    --accent-bg: #ecfdf5;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --blue: #1d4ed8;
+    --blue-bg: #eff6ff;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.65;
+    font-size: 15.5px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  nav.toc {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(250, 250, 250, 0.95);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    padding: 9px 18px;
+  }
+  .toc-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    font-size: 13px;
+  }
+  .toc-brand {
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--ink);
+    margin-right: 4px;
+  }
+  .toc a { color: var(--muted); text-decoration: none; font-weight: 500; }
+  .toc a:hover { color: var(--accent); }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 22px 72px;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 24px;
+    margin-bottom: 28px;
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  h1 {
+    font-size: 29px;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px 0;
+  }
+
+  .lead {
+    font-size: 16px;
+    color: var(--muted);
+    max-width: 760px;
+    margin: 0 0 18px 0;
+  }
+
+  .links-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    font-size: 13.2px;
+  }
+
+  .pill-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .pill-link:hover { border-color: #9ca3af; background: #f3f4f6; }
+
+  /* Simple 5-step roadmap */
+  .roadmap {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-top: 22px;
+  }
+  .road-step {
+    display: block;
+    text-decoration: none;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 11px;
+    transition: border-color 0.12s ease;
+  }
+  .road-step:hover { border-color: var(--accent); }
+  .road-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .road-title { font-size: 13px; font-weight: 600; margin: 2px 0 3px; }
+  .road-desc { font-size: 11.8px; color: var(--subtle); line-height: 1.35; }
+
+  section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 26px 26px 28px;
+    margin-bottom: 24px;
+    scroll-margin-top: 56px;
+  }
+
+  .step-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-bg);
+    padding: 2px 8px;
+    border-radius: 5px;
+    margin-bottom: 8px;
+  }
+
+  h2 {
+    font-size: 20px;
+    margin: 0 0 8px 0;
+    letter-spacing: -0.01em;
+  }
+
+  .plain {
+    color: var(--muted);
+    margin: 0 0 18px 0;
+    font-size: 15px;
+    max-width: 820px;
+  }
+  .plain strong { color: var(--ink); }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: #f3f4f6;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  button.tab-btn, button.preset-btn {
+    font-family: var(--sans);
+    font-size: 13.3px;
+    padding: 6px 13px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #f9fafb;
+    color: var(--ink);
+    cursor: pointer;
+    font-weight: 500;
+  }
+  button.tab-btn:hover, button.preset-btn:hover { background: #f3f4f6; border-color: #9ca3af; }
+  button.tab-btn.active { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+  button.preset-btn.active { background: var(--blue-bg); color: var(--blue); border-color: #93c5fd; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; align-items: start; }
+  .sandbox-grid { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 16px; align-items: start; }
+  .flow-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
+  .train-steps {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin: 14px 0 18px;
+  }
+  .train-card {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 11px 12px;
+    background: #f9fafb;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.48;
+  }
+  .train-card strong {
+    display: block;
+    color: var(--ink);
+    font-size: 13.2px;
+    margin-bottom: 4px;
+  }
+  .train-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--blue);
+    margin-bottom: 3px;
+  }
+
+  @media (max-width: 820px) {
+    .roadmap { grid-template-columns: repeat(2, 1fr); }
+    .sandbox-grid { grid-template-columns: 1fr 1fr; }
+    .controls-panel { grid-column: 1 / -1; }
+    .grid-3, .flow-grid, .train-steps { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) {
+    .roadmap, .sandbox-grid, .grid-2, .grid-3, .flow-grid, .train-steps { grid-template-columns: 1fr; }
+  }
+
+  .canvas-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    background: #fcfcfd;
+    text-align: center;
+  }
+  .canvas-card canvas, .canvas-card img.tile-img {
+    width: 100%;
+    max-width: 225px;
+    aspect-ratio: 1 / 1;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    display: block;
+    margin: 0 auto 8px;
+  }
+  .canvas-card canvas.pixelated { image-rendering: pixelated; }
+  .canvas-card canvas.hist-canvas {
+    aspect-ratio: 16 / 9;
+    max-width: 100%;
+    height: auto;
+    background: #ffffff;
+  }
+
+  .canvas-title { font-weight: 600; font-size: 13.5px; margin-bottom: 2px; }
+  .canvas-caption { font-size: 12.2px; color: var(--subtle); }
+
+  .controls-panel { display: flex; flex-direction: column; gap: 12px; }
+  .slider-box {
+    background: #f9fafb;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 13px;
+  }
+  .slider-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--ink); cursor: pointer; }
+
+  .metrics-stack { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .metric-card {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 11px;
+    background: #ffffff;
+  }
+  .metric-card.fooled { border-color: #fca5a5; background: var(--danger-bg); }
+  .metric-card.good { border-color: #6ee7b7; background: var(--accent-bg); }
+  .metric-card.warn { border-color: #fcd34d; background: var(--warn-bg); }
+
+  .metric-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--subtle);
+    font-weight: 600;
+  }
+  .metric-val { font-family: var(--mono); font-size: 20px; font-weight: 700; margin: 2px 0; }
+  .metric-note { font-size: 11.6px; color: var(--muted); line-height: 1.35; }
+
+  .note-box {
+    margin-top: 15px;
+    padding: 12px 15px;
+    border-radius: 8px;
+    border-left: 3.5px solid var(--accent);
+    background: #f8fafc;
+    font-size: 14px;
+    color: #374151;
+  }
+  .note-box.danger { border-left-color: var(--danger); background: #fef2f2; }
+
+  /* Matrix */
+  .matrix-wrap { overflow-x: auto; }
+  table.iou-mat {
+    width: auto;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    margin: 0 auto;
+  }
+  table.iou-mat th, table.iou-mat td {
+    width: 52px;
+    height: 38px;
+    text-align: center;
+    border: 1px solid var(--border);
+    padding: 0;
+  }
+  table.iou-mat th { background: #f9fafb; font-weight: 600; color: var(--subtle); }
+  table.iou-mat td { cursor: pointer; }
+  table.iou-mat td.diag { font-weight: 700; outline: 2px solid var(--ink); outline-offset: -2px; }
+  table.iou-mat td.sel-row { box-shadow: inset 0 0 0 2px var(--blue); }
+
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11.4px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    margin-top: 5px;
+    font-weight: 600;
+  }
+  .tag.red { background: var(--danger-bg); color: var(--danger); }
+  .tag.green { background: var(--accent-bg); color: var(--accent); }
+  .tag.gray { background: #f3f4f6; color: #374151; }
+
+  .swatch-pair {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    justify-content: center;
+    margin: 10px 0 12px;
+  }
+  .swatch-box {
+    width: 74px;
+    height: 74px;
+    border-radius: 10px;
+    border: 1px solid #d1d5db;
+  }
+  .swatch-col { text-align: center; font-size: 12.4px; color: var(--muted); }
+  .swatch-col strong { display: block; color: var(--ink); margin-top: 5px; }
+
+  table.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    margin-top: 10px;
+  }
+  table.data-table th, table.data-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  table.data-table th {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--subtle);
+    background: #f9fafb;
+  }
+  table.data-table td.num, table.data-table th.num { text-align: right; font-family: var(--mono); }
+  tr.highlight-bad td { background: #fef2f2; }
+  tr.highlight-good td { background: #ecfdf5; }
+
+  pre {
+    background: #111827;
+    color: #f9fafb;
+    padding: 15px 17px;
+    border-radius: 9px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.8px;
+    line-height: 1.55;
+    margin: 10px 0 0;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+
+  footer {
+    text-align: center;
+    font-size: 13.4px;
+    color: var(--subtle);
+    margin-top: 32px;
+  }
+  footer a { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<nav class="toc">
+  <div class="toc-inner">
+    <span class="toc-brand">c_floor</span>
+    <a href="#why">Why it exists</a>
+    <a href="#step1">Step 1: Separate colour</a>
+    <a href="#step2">Step 2: 32&times;32 grid</a>
+    <a href="#step3">Step 3: Matching score</a>
+    <a href="#step4">Step 4: The Floor</a>
+    <a href="#step5">Step 5: Hue &amp; controls</a>
+    <a href="#results">Results &amp; Code</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <header>
+    <div class="eyebrow">c_floor &middot; Interactive Walkthrough</div>
+    <h1>Does your model actually recover colour — or is it just guessing?</h1>
+    <p class="lead">
+      When an AI model reconstructs or colourises a medical image, standard scores like <strong>RGB SSIM</strong>
+      mostly reward sharp black-and-white outlines. Even turning a pink pathology slide completely grey or bright green
+      can still get a high RGB SSIM. Below is a step-by-step walkthrough of how <code>c_floor</code> separates real
+      colour from educated guesses.
+    </p>
+    <div class="links-row">
+      <a class="pill-link" href="https://github.com/linduine/c_floor" target="_blank" rel="noopener">GitHub Repo</a>
+      <a class="pill-link" href="https://github.com/linduine/c_floor/blob/main/docs/biomedical_validation.md" target="_blank" rel="noopener">Full Validation Report</a>
+    </div>
+
+    <div class="roadmap">
+      <a class="road-step" href="#step1">
+        <div class="road-num">STEP 1</div>
+        <div class="road-title">Split light &amp; colour</div>
+        <div class="road-desc">Convert to CIELAB, blur slightly, and find high vs. low regions.</div>
+      </a>
+      <a class="road-step" href="#step2">
+        <div class="road-num">STEP 2</div>
+        <div class="road-title">Vote onto 32&times;32</div>
+        <div class="road-desc">Put any image size on one clean grid with no blurring.</div>
+      </a>
+      <a class="road-step" href="#step3">
+        <div class="road-num">STEP 3</div>
+        <div class="road-title">Test matching</div>
+        <div class="road-desc">Check if each output matches its own image, not every image.</div>
+      </a>
+      <a class="road-step" href="#step4">
+        <div class="road-num">STEP 4</div>
+        <div class="road-title">Fit a &ldquo;Floor&rdquo;</div>
+        <div class="road-desc">Measure how much colour can be guessed from grayscale alone.</div>
+      </a>
+      <a class="road-step" href="#step5">
+        <div class="road-num">STEP 5</div>
+        <div class="road-title">Check hue &amp; strength</div>
+        <div class="road-desc">Catch greyed-out or wrong-hue outputs with &Delta;E and HueErr.</div>
+      </a>
+    </div>
+  </header>
+
+  <!-- MOTIVATION -->
+  <section id="why">
+    <div class="step-badge">THE PROBLEM</div>
+    <h2>An example of how RGB SSIM can mislead</h2>
+    <p class="plain">
+      Pick a real clinical image below and drag the sliders to wash out or flip its colours. Standard reconstruction
+      scores — including <strong>RGB SSIM</strong>, PSNR, and Pearson correlation — stay high even when the image is
+      purely grayscale or bright green, because the sharp cell and lesion edges remain in the same place.
+    </p>
+
+    <div class="btn-group" id="modality-tabs">
+      <button class="tab-btn active" data-mod="pathmnist">PathMNIST (H&amp;E Pathology)</button>
+      <button class="tab-btn" data-mod="dermamnist">DermaMNIST (Skin Lesion)</button>
+    </div>
+
+    <div class="btn-group" id="preset-btns">
+      <button class="preset-btn" data-hue="0" data-chroma="100">Original</button>
+      <button class="preset-btn" data-hue="0" data-chroma="0">Black &amp; White (0% colour)</button>
+      <button class="preset-btn active" data-hue="180" data-chroma="100">Flip Hue 180&deg; (Green H&amp;E)</button>
+      <button class="preset-btn" data-hue="0" data-chroma="35">Faded Stain (35% colour)</button>
+    </div>
+
+    <div class="sandbox-grid">
+      <div class="canvas-card">
+        <canvas id="cv-orig" width="96" height="96"></canvas>
+        <div class="canvas-title">Original Image</div>
+        <div class="canvas-caption" id="orig-caption">H&amp;E colorectal adenocarcinoma</div>
+      </div>
+
+      <div class="canvas-card">
+        <canvas id="cv-mod" width="96" height="96"></canvas>
+        <div class="canvas-title">Corrupted Colour</div>
+        <div class="canvas-caption" id="mod-caption">Hue +180&deg; &middot; Colour 100%</div>
+      </div>
+
+      <div class="controls-panel">
+        <div class="slider-box">
+          <div class="slider-header">
+            <span>Rotate Hue</span>
+            <span id="lbl-hue">180&deg;</span>
+          </div>
+          <input type="range" id="sl-hue" min="0" max="180" step="1" value="180">
+        </div>
+
+        <div class="slider-box">
+          <div class="slider-header">
+            <span>Colour Strength</span>
+            <span id="lbl-chroma">100%</span>
+          </div>
+          <input type="range" id="sl-chroma" min="0" max="100" step="1" value="100">
+        </div>
+
+        <div class="metrics-stack">
+          <div class="metric-card" id="card-ssim">
+            <div class="metric-label">RGB SSIM</div>
+            <div class="metric-val" id="val-ssim">&mdash;</div>
+            <div class="metric-note" id="note-ssim">Standard RGB score</div>
+          </div>
+
+          <div class="metric-card" id="card-hue">
+            <div class="metric-label">c_floor HueErr</div>
+            <div class="metric-val" id="val-hue">&mdash;</div>
+            <div class="metric-note">0&deg; = exact, 180&deg; = opposite</div>
+          </div>
+
+          <div class="metric-card" id="card-de">
+            <div class="metric-label">Colour Distance (&Delta;E)</div>
+            <div class="metric-val" id="val-de">&mdash;</div>
+            <div class="metric-note">Perceptual shift in CIELAB</div>
+          </div>
+
+          <div class="metric-card" id="card-gap">
+            <div class="metric-label">Red/Green Contrast</div>
+            <div class="metric-val" id="val-gap">&mdash;</div>
+            <div class="metric-note">Leftover a* split strength</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note-box" id="sandbox-callout"></div>
+
+    <div style="margin-top:18px; padding-top:16px; border-top:1px solid var(--border);">
+      <div style="font-size:14px; font-weight:600; margin-bottom:10px;">
+        Why this is not only an RGB SSIM issue
+      </div>
+      <div class="grid-2" style="gap:10px;">
+        <div class="train-card">
+          <strong>PSNR / MSE / MAE</strong>
+          R, G, and B are ~80&ndash;90% correlated with brightness, so grayscale edges dominate. MSE also rewards washing colour out toward grey under uncertainty.
+        </div>
+        <div class="train-card">
+          <strong>Pearson correlation (PCC / PixCorr)</strong>
+          Common in virtual staining and fMRI reconstruction, and similarly dominated by bright/dark edges rather than chromatic hue.
+        </div>
+        <div class="train-card">
+          <strong>LPIPS &amp; CLIP / AlexNet similarity</strong>
+          Deep backbones are shape- and category-biased, rewarding any plausible stain or lesion colour even when image-specific colour is wrong.
+        </div>
+        <div class="train-card">
+          <strong>FID / KID</strong>
+          Checks realism across a whole dataset rather than per-image faithfulness, so a model can score well while placing stain on the wrong regions.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 1 -->
+  <section id="step1">
+    <div class="step-badge">STEP 1 &middot; color.py &amp; families.py</div>
+    <h2>Separate brightness from colour, &ldquo;squint&rdquo;, and split each axis</h2>
+    <p class="plain">
+      In RGB, brightness is mixed into every channel: moving a patch into shadow lowers R, G, and B all at once, and
+      pure grey still has high values in all three channels. So <code>c_floor</code> converts the image to
+      <strong>CIELAB</strong>, which separates brightness (<code>L*</code>, black = 0 to white = 100) cleanly from four
+      colour axes: <strong>green&ndash;red</strong> (<code>a*</code>, e.g. pink eosin stain or red erythema in skin
+      lesions), <strong>blue&ndash;yellow</strong> (<code>b*</code>, e.g. bluish-purple nuclei or blue-white veil vs.
+      warm yellow-tan skin), <strong>cool&ndash;warm</strong> (<code>warm</code>, tilted 75.4&deg; along the human
+      warm-orange vs. cool-blue axis), and <strong>colourfulness</strong> (<code>chroma</code>, how far a pixel sits
+      from pure grey).
+      <br><br>
+      Next, it applies a small Gaussian blur (<code>squint = 0.02</code>, about 2% of image height) — like squinting or
+      stepping back from a painting. For example, on a pink H&amp;E slide, a model might shift a single cell border by
+      1 pixel or add grain even when the stained tissue is in the right place; squinting smooths out that tiny jitter,
+      and <strong>Otsu's threshold</strong> automatically finds the cleanest cutoff between the strongly stained tissue
+      (&ldquo;high&rdquo;) and pale background (&ldquo;low&rdquo;). Compare the raw vs. squinted pictures below:
+    </p>
+
+    <div class="btn-group" id="axis-tabs">
+      <button class="tab-btn active" data-axis="a">a* (green vs. red)</button>
+      <button class="tab-btn" data-axis="warm">warm (cool vs. warm)</button>
+      <button class="tab-btn" data-axis="b">b* (blue vs. yellow)</button>
+      <button class="tab-btn" data-axis="chroma">chroma (grey vs. vivid)</button>
+      <button class="tab-btn" data-axis="L">L* (dark vs. light)</button>
+    </div>
+
+    <div class="slider-box" style="margin-bottom:16px;">
+      <div class="slider-header">
+        <span>How much to &ldquo;squint&rdquo; before splitting (default = <code>0.020</code>)</span>
+        <span id="lbl-squint">0.020 (&sigma; = 1.9 px)</span>
+      </div>
+      <input type="range" id="sl-squint" min="0" max="60" step="2" value="20">
+    </div>
+
+    <div class="grid-2">
+      <div class="canvas-card">
+        <canvas id="cv-field-raw" width="96" height="96"></canvas>
+        <div class="canvas-title">1. Raw colour channel (no blur)</div>
+        <div class="canvas-caption" id="cap-field-raw">Pixel-level noise &amp; sharp cell edges</div>
+      </div>
+
+      <div class="canvas-card">
+        <canvas id="cv-field" width="96" height="96"></canvas>
+        <div class="canvas-title">2. After &ldquo;squinting&rdquo; (blurred)</div>
+        <div class="canvas-caption" id="cap-field">Smooths tiny 1-px shifts, keeps regions</div>
+      </div>
+
+      <div class="canvas-card">
+        <canvas id="cv-hist" class="hist-canvas" width="360" height="205"></canvas>
+        <div class="canvas-title">3. Automatic Otsu split</div>
+        <div class="canvas-caption" id="cap-hist">Finds the cleanest cutoff</div>
+      </div>
+
+      <div class="canvas-card">
+        <canvas id="cv-otsu-two" width="96" height="96"></canvas>
+        <div class="canvas-title">4. Resulting two-region map</div>
+        <div class="canvas-caption" id="cap-otsu-two">Average colour of each side</div>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <strong>What we keep from Step 1:</strong> two outputs per axis — the binary <strong>mask</strong> (<em>where</em>
+      the higher-value region sits) and the <strong>gap</strong> (<em>how large</em> the mean separation between the
+      two regions actually is).
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section id="step2">
+    <div class="step-badge">STEP 2 &middot; to_common()</div>
+    <h2>Vote every mask onto a common grid (default <code>32&times;32</code>)</h2>
+    <p class="plain">
+      Datasets often mix image resolutions. Resizing a binary mask with standard interpolation blurs sharp boundaries
+      into intermediate fractional values. Instead, <code>c_floor</code> partitions the mask into equal blocks
+      (default <code>32&times;32</code>) and takes a strict majority vote per cell. For example, on a
+      <code>128&times;128</code> slide mapped onto a <code>32&times;32</code> grid, each cell covers a
+      <code>4&times;4</code> block of 16 pixels: if 9 or more pixels are active (strictly &gt; 50%), that cell is set
+      to <code>True</code>; if 8 or fewer are active (including an exact 8/16 tie), it stays <code>False</code>.
+      Compare the full-resolution mask with different grid sizes below:
+    </p>
+
+    <div class="btn-group" id="grid-btns">
+      <button class="preset-btn" data-grid="8">8&times;8 grid (coarse)</button>
+      <button class="preset-btn" data-grid="16">16&times;16 grid</button>
+      <button class="preset-btn active" data-grid="32">32&times;32 grid (default)</button>
+      <button class="preset-btn" data-grid="48">48&times;48 grid (fine)</button>
+    </div>
+
+    <div class="grid-3">
+      <div class="canvas-card">
+        <canvas id="cv-mask-full" width="96" height="96"></canvas>
+        <div class="canvas-title">Full-resolution mask (from Step 1)</div>
+        <div class="canvas-caption" id="cap-mask-full">Exact binary pixels</div>
+      </div>
+      <div class="canvas-card">
+        <canvas id="cv-grid-gt" class="pixelated" width="32" height="32"></canvas>
+        <div class="canvas-title">Majority-vote grid</div>
+        <div class="canvas-caption" id="cap-grid-gt">32&times;32 cells, no interpolation</div>
+      </div>
+      <div class="canvas-card" style="text-align:left; padding:15px;">
+        <div class="canvas-title" style="margin-bottom:8px;">Why majority voting?</div>
+        <div style="font-size:13.6px; color:var(--muted); line-height:1.65;">
+          <div><strong>Cells active:</strong> <span style="font-family:var(--mono);" id="grid-gt-pct">&mdash;</span></div>
+          <div><strong>Block size:</strong> <span style="font-family:var(--mono);" id="grid-block">&mdash;</span></div>
+          <div><strong>Tie rule:</strong> exact 50/50 stays <code>False</code></div>
+        </div>
+        <p style="font-size:12.8px; color:var(--subtle); margin:10px 0 0;">
+          <code>grid_size</code> is configurable (default <code>32</code>); in our NSD robustness sweep,
+          <code>16&times;16</code> and <code>32&times;32</code> agreed within <code>0.001</code>. We also verify that
+          &ldquo;split first, then vote&rdquo; agrees with &ldquo;average first, then split&rdquo; (on DermaMNIST,
+          <strong>0.978&ndash;0.997 IoU</strong> across all 5 axes).
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section id="step3">
+    <div class="step-badge">STEP 3 &middot; metrics.py :: two_way()</div>
+    <h2>Two-way retrieval scoring</h2>
+    <p class="plain">
+      Average overlap (IoU) alone can be misleading when objects tend to appear in the same location. In dermoscopy,
+      for instance, lesions are usually centred, so a constant baseline that predicts the same centred circle for every
+      patient still achieves high average IoU.
+      <br><br>
+      Instead, <code>c_floor</code> computes the pairwise IoU matrix between all predictions and all ground-truth masks
+      in the test set. For each pair <code>(i, i)</code>, it ranks the matched IoU against all unmatched predictions in
+      row <code>i</code> and all unmatched ground-truth masks in column <code>i</code>, then averages both directions
+      (<code>two_way</code>). Ties receive half-credit (<code>0.5</code>, the Mann&ndash;Whitney convention), which
+      holds any constant prediction strictly at <strong>0.500</strong> (chance). Select a model below, or click any row
+      in the matrix to inspect its rank calculation.
+    </p>
+
+    <div class="btn-group" id="tw-btns">
+      <button class="preset-btn active" data-regime="good">Good model (distinct per image)</button>
+      <button class="preset-btn" data-regime="constant">Constant model (same mask for all)</button>
+      <button class="preset-btn" data-regime="random">Random model</button>
+    </div>
+
+    <div class="grid-2" style="align-items:center;">
+      <div class="matrix-wrap">
+        <table class="iou-mat" id="iou-mat"></table>
+        <div style="text-align:center; font-size:12px; color:var(--subtle); margin-top:6px;">
+          Rows = true images &middot; Columns = model predictions &middot; Black border = correct pair
+        </div>
+      </div>
+
+      <div>
+        <div class="metrics-stack" style="margin-bottom:12px;">
+          <div class="metric-card" id="tw-card-mw">
+            <div class="metric-label">c_floor two_way score</div>
+            <div class="metric-val" id="tw-val-mw">&mdash;</div>
+            <div class="metric-note">Ties get half-credit (0.5)</div>
+          </div>
+          <div class="metric-card" id="tw-card-naive">
+            <div class="metric-label">Naive &ldquo;&ge;&rdquo; score</div>
+            <div class="metric-val" id="tw-val-naive">&mdash;</div>
+            <div class="metric-note">Mistakenly rewards ties</div>
+          </div>
+        </div>
+        <div class="note-box" id="tw-explain" style="margin-top:0;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section id="step4">
+    <div class="step-badge">STEP 4 &middot; floor.py</div>
+    <h2>The floor: estimating colour without seeing test colour</h2>
+    <p class="plain">
+      Beating chance (<code>0.500</code>) does not by itself establish that a model recovered colour directly. In many
+      datasets, substantial spatial colour layout is predictable from <strong>annotations</strong> alone or from
+      <strong>grayscale structure</strong>. To separate genuine colour recovery from these priors, <code>c_floor</code>
+      provides two linear ridge baselines trained strictly on the training set (with zero access to test colours):
+    </p>
+
+    <!-- 4A: SemanticFloor -->
+    <div style="border:1px solid var(--border); border-radius:10px; padding:16px; background:#fcfcfd; margin-bottom:16px;">
+      <div style="font-size:15px; font-weight:700; margin-bottom:4px;">
+        A. <code>SemanticFloor</code> &mdash; annotations only (zero pixels)
+      </div>
+      <p class="plain" style="margin-bottom:12px; font-size:13.8px;">
+        Predicts a <code>32&times;32</code> binary mask for each colour axis purely from metadata <code>X</code>
+        (class labels, captions, or spatial region annotations — never pixels). In our 7-class DermaMNIST and 9-class
+        PathMNIST tests, single tile-level diagnosis labels gave <code>two_way = 0.51&ndash;0.55</code> because a class
+        name alone cannot locate tissue boundaries inside a crop; when spatial region annotations exist,
+        <code>SemanticFloor</code> captures that spatial prior directly.
+      </p>
+      <div class="grid-2">
+        <div class="canvas-card" style="text-align:left; padding:13px;">
+          <div class="canvas-title" style="margin-bottom:6px; text-align:center;">Input in our medical tests: class label <code>X</code></div>
+          <div id="sem-vec-box" style="font-family:var(--mono); font-size:11.6px; line-height:1.58; color:var(--muted);"></div>
+          <div class="canvas-caption" style="margin-top:6px; text-align:center;">Tile-level label only &rarr; <code>two_way = 0.51&ndash;0.55</code></div>
+        </div>
+        <div class="canvas-card" style="text-align:left; padding:13px;">
+          <div class="canvas-title" style="margin-bottom:8px; text-align:center;">Real fitted output on this tile (<code>a*</code> axis, 32&times;32)</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:start;">
+            <div style="text-align:center;">
+              <canvas id="cv-sem-gt" class="pixelated" width="32" height="32" style="width:128px;max-width:100%;height:auto;aspect-ratio:1/1;"></canvas>
+              <div class="canvas-caption">Ground truth <code>a*</code> mask</div>
+            </div>
+            <div style="text-align:center;">
+              <canvas id="cv-sem-out" class="pixelated" width="32" height="32" style="width:128px;max-width:100%;height:auto;aspect-ratio:1/1;"></canvas>
+              <div class="canvas-caption" id="cap-sem-out">SemanticFloor prediction</div>
+            </div>
+          </div>
+          <div class="canvas-caption" id="cap-sem-iou" style="margin-top:8px; text-align:center;"></div>
+        </div>
+      </div>
+      <div style="margin-top:12px; padding:10px 13px; border-radius:8px; background:#f3f4f6; font-size:13.2px; color:#374151; line-height:1.55;">
+        <strong>Contrast with spatial COCO annotations (NSD benchmark, 10,000 train / 1,000 test images, zero pixels):</strong>
+        When <code>X</code> includes 171 COCO thing+stuff presences plus painted object bounding boxes,
+        <code>SemanticFloor</code> jumps well above chance across every axis &mdash;
+        <code>L: 0.638</code>, <code>b: 0.619</code>, <code>warm: 0.616</code>, <code>a: 0.595</code>,
+        <code>chroma: 0.582</code> (two-way) &mdash; and even exceeds MindEye2's fMRI reconstructions on mean IoU
+        across all four colour axes in 4/4 participants.
+      </div>
+    </div>
+
+    <!-- 4B: LuminanceFloor -->
+    <div style="border:1px solid var(--border); border-radius:10px; padding:16px; background:#fcfcfd; margin-bottom:16px;">
+      <div style="font-size:15px; font-weight:700; margin-bottom:4px;">
+        B. <code>LuminanceFloor</code> &mdash; grayscale structure only (zero colour pixels)
+      </div>
+      <p class="plain" style="margin-bottom:12px; font-size:13.8px;">
+        Extracts <strong>2,061 grayscale-only features</strong> from each image's lightness channel <code>L*</code>
+        and predicts continuous <code>32&times;32 (a*, b*)</code> colour maps (which then yield Otsu masks, split
+        <code>gap</code>, and Step 5's colour errors). In our PathMNIST H&amp;E test (500 train / 150 held-out tiles),
+        these grayscale features alone explained two-thirds of green&ndash;red (<code>a*</code>) variance
+        (<em>R</em>&sup2; = <strong>+0.666</strong>; DermaMNIST <em>R</em>&sup2; = <strong>+0.492</strong>).
+      </p>
+
+      <div style="font-size:13.2px; font-weight:600; color:var(--muted); margin-bottom:8px;">
+        Inputs (2,061 grayscale-only features for this tile):
+      </div>
+      <div class="flow-grid" style="margin-bottom:14px;">
+        <div class="canvas-card">
+          <canvas id="cv-lum-l" width="96" height="96"></canvas>
+          <div class="canvas-title">1. Blurred L* grid (1,024)</div>
+          <div class="canvas-caption">32&times;32 brightness map only</div>
+        </div>
+        <div class="canvas-card">
+          <canvas id="cv-lum-sobel" width="96" height="96"></canvas>
+          <div class="canvas-title">2. Sobel edge texture (1,024)</div>
+          <div class="canvas-caption">32&times;32 gradient magnitude |&nabla;L*|</div>
+        </div>
+        <div class="canvas-card">
+          <canvas id="cv-lum-hist" class="hist-canvas" width="300" height="205"></canvas>
+          <div class="canvas-title">3. 11-bin L* histogram + stats (13)</div>
+          <div class="canvas-caption" id="cap-lum-hist">Distribution of L* over [0, 100]</div>
+        </div>
+      </div>
+
+      <div style="font-size:13.2px; font-weight:600; color:var(--muted); margin-bottom:4px;">
+        Output: why sharp grayscale edges inflate RGB SSIM
+      </div>
+      <p class="plain" style="margin-bottom:10px; font-size:13.4px;">
+        <code>LuminanceFloor</code> predicts a coarse <code>32&times;32</code> colour map <code>(a*, b*)</code>.
+        Panel 2 displays that prediction on a coarse <code>32&times;32</code> brightness grid. Panel 3 keeps the
+        <strong>exact same predicted colour</strong> and simply swaps in the original sharp <code>128&times;128</code>
+        black-and-white image (<code>L*</code>) &mdash; jumping RGB SSIM with zero added colour information:
+      </p>
+      <div class="grid-3">
+        <div class="canvas-card">
+          <img class="tile-img" id="img-orig-ref" alt="Ground truth test tile">
+          <div class="canvas-title">1. Ground truth</div>
+          <div class="canvas-caption" id="cap-orig-ref">Original 128&times;128 colour image</div>
+        </div>
+        <div class="canvas-card">
+          <img class="tile-img pixelated" id="img-lum-native32" alt="Native 32x32 LuminanceFloor output">
+          <div class="canvas-title">2. Coarse 32&times;32 output</div>
+          <div class="canvas-caption" id="cap-lum-native32">Predicted colour + coarse 32&times;32 grayscale</div>
+        </div>
+        <div class="canvas-card">
+          <img class="tile-img" id="img-lum-pred" alt="LuminanceFloor colour combined with sharp grayscale">
+          <div class="canvas-title">3. Same colour + sharp grayscale</div>
+          <div class="canvas-caption" id="cap-lum-pred">Same predicted colour + sharp 128&times;128 L*</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4C: Shared Training Loop -->
+    <div style="font-size:14.5px; font-weight:700; margin-bottom:6px;">
+      C. Shared training procedure (<code>fit_ridge()</code>)
+    </div>
+    <p class="plain" style="margin-bottom:10px; font-size:13.8px;">
+      Both floors use the same closed-form linear ridge procedure fitted strictly on the training split at the chosen
+      <code>grid_size</code> (default <code>32&times;32</code>): <code>SemanticFloor</code> predicts per-axis binary
+      masks from <code>X</code>, and <code>LuminanceFloor</code> predicts continuous <code>(a*, b*)</code> maps from
+      grayscale features.
+    </p>
+    <div class="train-steps">
+      <div class="train-card">
+        <div class="train-num">1. Internal validation split</div>
+        Split the training set 80% / 20% and standardise input features using training statistics only; test images are not used during fitting.
+      </div>
+      <div class="train-card">
+        <div class="train-num">2. Regularisation selection</div>
+        Solve closed-form ridge across candidate penalties <code>&alpha; &isin; {10<sup>0</sup>, &hellip;, 10<sup>7</sup>}</code>, keeping the <code>&alpha;</code> with highest held-out <em>R</em>&sup2; on the 20% split.
+      </div>
+      <div class="train-card">
+        <div class="train-num">3. Fit-set variance calibration</div>
+        Ridge regularisation shrinks predictions toward the mean, which reduces contrast. Each output cell is rescaled by <code>std(true) / std(pred)</code> measured on the training set.
+      </div>
+      <div class="train-card">
+        <div class="train-num">4. Held-out test prediction</div>
+        Apply the fitted weights to unseen test tiles using only their annotations (<code>SemanticFloor</code>) or grayscale features (<code>LuminanceFloor</code>), then score with Steps 1&ndash;3.
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:14px;">
+      <div class="canvas-card">
+        <canvas id="cv-ridge-alpha" class="hist-canvas" width="380" height="210"></canvas>
+        <div class="canvas-title">Step 2 in practice: held-out R&sup2; vs. &alpha; (PathMNIST)</div>
+        <div class="canvas-caption" id="cap-ridge-alpha">Selects interior &alpha; on the 20% validation split</div>
+      </div>
+      <div class="canvas-card">
+        <canvas id="cv-ridge-cal" class="hist-canvas" width="380" height="210"></canvas>
+        <div class="canvas-title">Step 3 in practice: variance calibration on test a*</div>
+        <div class="canvas-caption" id="cap-ridge-cal">Raw ridge shrinks spread; calibration restores contrast</div>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <strong>Why we compare against the floor:</strong> In our PathMNIST H&amp;E test (<code>n = 150</code>),
+      <code>LuminanceFloor</code> already reaches <code>two_way = 0.838</code> on <code>b*</code> and
+      <code>0.883</code> on <code>a*</code> — meaning its grayscale-only spatial guesses match the correct test tile
+      better than ~84&ndash;88% of the other 149 tiles (vs. 50% for chance), without ever seeing test colour.
+      Comparing a model directly against the floor isolates genuine colour recovery beyond label and grayscale priors.
+    </div>
+  </section>
+
+  <!-- STEP 5 -->
+  <section id="step5">
+    <div class="step-badge">STEP 5 &middot; hue_error() &amp; controls.py</div>
+    <h2>Perceptual colour error and the <code>atan2(0, 0)</code> edge case</h2>
+    <p class="plain">
+      Steps 1&ndash;4 evaluate <strong>spatial layout</strong>: the Otsu masks and <code>two_way</code> scores test
+      whether high- and low-value regions appear in the right locations relative to each floor. However, a model can
+      place a region in the right location while still painting it the wrong hue (for example, dull brown instead of
+      pink-red) or washing out its chroma.
+      <br><br>
+      For that reason, <code>c_floor</code> pairs spatial masks and split <code>gap</code> with two absolute colour
+      metrics on the <code>32&times;32</code> CIELAB grid: <strong>CIEDE2000 (&Delta;E<sub>00</sub>)</strong> for
+      perceptual distance and <strong><code>hue_error()</code></strong> for angular hue error. Standard hue-angle code
+      has an edge case near neutral grey: in NumPy, <code>arctan2(0, 0)</code> returns <code>0&deg;</code>, which is
+      also the angle of pure <code>+a*</code> red, so comparing red <code>(40, 0)</code> to grey <code>(0, 0)</code>
+      yields <code>0&deg;</code> error unless handled explicitly. <code>c_floor</code> assigns a fixed
+      <strong>90&deg; penalty</strong> (expected error of a random hue) whenever exactly one side is achromatic
+      (<code>chroma &lt; 3.0</code>), and excludes pairs where both sides are achromatic.
+    </p>
+
+    <div class="btn-group" id="hue-pair-btns">
+      <button class="preset-btn active" data-pair="red-grey">Red &rarr; Grey (omission edge case)</button>
+      <button class="preset-btn" data-pair="grey-blue">Grey &rarr; Blue (invented colour)</button>
+      <button class="preset-btn" data-pair="pink-green">H&amp;E Pink &rarr; Green (inverted hue)</button>
+      <button class="preset-btn" data-pair="grey-grey">Grey &rarr; Grey (both neutral)</button>
+    </div>
+
+    <div class="grid-2" style="align-items:center;">
+      <div class="canvas-card">
+        <div class="swatch-pair">
+          <div class="swatch-col">
+            <div class="swatch-box" id="sw-gt"></div>
+            <strong id="sw-gt-lbl">Ground Truth</strong>
+            <span id="sw-gt-ab">a*=40, b*=0</span>
+          </div>
+          <div style="font-size:22px; color:var(--subtle);">&rarr;</div>
+          <div class="swatch-col">
+            <div class="swatch-box" id="sw-pr"></div>
+            <strong id="sw-pr-lbl">Model Output</strong>
+            <span id="sw-pr-ab">a*=0, b*=0</span>
+          </div>
+        </div>
+        <div class="canvas-caption" id="sw-caption"></div>
+      </div>
+
+      <div class="metrics-stack">
+        <div class="metric-card" id="hue-card-naive">
+          <div class="metric-label">Naive atan2 error</div>
+          <div class="metric-val" id="hue-val-naive">0.0&deg;</div>
+          <div class="metric-note">Treats grey as 0&deg; red</div>
+        </div>
+        <div class="metric-card" id="hue-card-cf">
+          <div class="metric-label">c_floor hue_error()</div>
+          <div class="metric-val" id="hue-val-cf">90.0&deg;</div>
+          <div class="metric-note">Consistent at any angle</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <strong>Built-in sanity checks (<code>controls.py</code>):</strong> <code>c_floor</code> also ships with
+      <code>box_blur()</code> and <code>retone()</code> so you can verify your scores stay stable under blur
+      (<code>0.997&ndash;1.000</code>) and brightness/contrast shifts (<code>0.985&ndash;1.000</code>), plus
+      paired bootstrap 95% confidence intervals on <code>model &minus; floor</code>.
+    </div>
+  </section>
+
+  <!-- RESULTS & CODE -->
+  <section id="results">
+    <div class="step-badge">RESULTS &amp; QUICK START</div>
+    <h2>Biomedical benchmarks (n = 150 held-out tiles each) &amp; 5-line code</h2>
+
+    <div class="btn-group" id="results-tabs">
+      <button class="tab-btn active" data-res="path">PathMNIST H&amp;E Audit (LuminanceFloor vs. TAESD)</button>
+      <button class="tab-btn" data-res="derma">DermaMNIST: 3 Real Neural Models (TAESD / ConvAE / U-Net)</button>
+    </div>
+
+    <div id="res-panel-path">
+      <p class="plain">
+        Dataset averages across <code>150</code> held-out PathMNIST H&amp;E tiles (<code>128&times;128</code>).
+        <strong>RGB SSIM is more SSIM (structure) than RGB (colour):</strong> replacing <code>LuminanceFloor</code>'s
+        sharp full-resolution grayscale edges with its coarse <code>32&times;32</code> grid drops RGB SSIM from
+        <strong>0.957 &rarr; 0.436</strong> with the exact same predicted colour.
+      </p>
+
+      <div class="grid-3" style="margin-bottom:18px;">
+        <div class="canvas-card">
+          <img class="tile-img" id="img-res-orig" alt="Ground truth tile">
+          <div class="canvas-title">Ground truth</div>
+          <div class="canvas-caption" id="cap-res-orig">Reference tile</div>
+        </div>
+        <div class="canvas-card">
+          <img class="tile-img" id="img-res-lum" alt="LuminanceFloor output">
+          <div class="canvas-title">LuminanceFloor (zero test colour)</div>
+          <div class="canvas-caption" id="cap-res-lum">RGB SSIM 0.957 &middot; HueErr 11.1&deg;</div>
+        </div>
+        <div class="canvas-card">
+          <img class="tile-img" id="img-res-taesd" alt="TAESD real VAE output">
+          <div class="canvas-title">Real VAE (TAESD)</div>
+          <div class="canvas-caption" id="cap-res-taesd">RGB SSIM 0.529 &middot; HueErr 4.8&deg;</div>
+        </div>
+      </div>
+
+      <div class="canvas-card" style="margin-bottom:16px; text-align:left; padding:14px 16px;">
+        <div class="canvas-title" style="text-align:center; margin-bottom:6px;">
+          Metric ranking flip on PathMNIST (n = 150): <code>LuminanceFloor</code> (zero test colour) vs. <code>TAESD</code> (real VAE)
+        </div>
+        <canvas id="cv-ranking-flip" style="width:100%; max-width:760px; height:auto; aspect-ratio:760/250; border:none; background:#ffffff;"></canvas>
+        <div class="canvas-caption" style="text-align:center;">
+          All three standard metrics rank grayscale-only <code>LuminanceFloor</code> well ahead of <code>TAESD</code>, even though <code>TAESD</code> has 2.3&times; better hue accuracy (4.8&deg; vs. 11.1&deg;) and lower &Delta;E<sub>00</sub> (3.74 vs. 4.66).
+        </div>
+      </div>
+
+      <div style="overflow-x:auto; margin-bottom:14px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th rowspan="2" style="vertical-align:bottom;">Condition / Model (PathMNIST, n = 150)</th>
+              <th colspan="3" style="text-align:center; border-bottom:1px solid var(--border); background:#f3f4f6; color:var(--ink);">Standard Metrics (&uarr; higher = better)</th>
+              <th colspan="2" style="text-align:center; border-bottom:1px solid var(--border); background:var(--accent-bg); color:var(--accent);">Colour Error (&darr; lower = better)</th>
+              <th rowspan="2" style="vertical-align:bottom; min-width:170px;">What it shows</th>
+            </tr>
+            <tr>
+              <th class="num">RGB SSIM &uarr;</th>
+              <th class="num">PSNR &uarr;</th>
+              <th class="num">Pearson r &uarr;</th>
+              <th class="num">&Delta;E<sub>00</sub> &darr;</th>
+              <th class="num">HueErr &darr;</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="note-box" style="margin-top:0; margin-bottom:18px;">
+        <strong>Nuance on PSNR &amp; Pearson r:</strong> Unlike RGB SSIM (<code>0.750</code>), PSNR
+        (<code>12.5 dB</code>) and Pearson r (<code>0.221</code>) <em>do</em> catch gross green hue inversion (though
+        pure black-and-white still scores <code>r = 0.738</code> and <code>19.4 dB</code>). Yet as the bar chart above
+        shows, all three standard metrics still rank grayscale-only <code>LuminanceFloor</code> far ahead of
+        <code>TAESD</code>.
+      </div>
+    </div>
+
+    <div id="res-panel-derma" style="display:none;">
+      <p class="plain">
+        Three real neural models evaluated on <code>150</code> held-out DermaMNIST dermoscopy lesions
+        (<code>128&times;128</code>): pretrained <code>TAESD</code> (zero medical fine-tuning), a trained RGB-MSE
+        autoencoder (<code>DermaConvAE</code>), and a trained grayscale-to-RGB U-Net (<code>Gray2ColorUNet</code>,
+        which never saw test colour). On this vivid pink-red melanoma, <code>Gray2ColorUNet</code> achieves
+        <strong>higher grayscale SSIM (0.904 vs. 0.840) and higher RGB SSIM (0.875 vs. 0.820) than TAESD</strong>
+        while painting the lesion dull brown (collapsing green&ndash;red <code>a*</code> split gap from
+        <code>21.1</code> &rarr; <code>8.7</code>):
+      </p>
+
+      <div class="train-steps" id="derma-model-cards" style="margin-bottom:16px;"></div>
+
+      <div style="overflow-x:auto; margin-bottom:16px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th rowspan="2" style="vertical-align:bottom;">Model (DermaMNIST, n = 150)</th>
+              <th colspan="3" style="text-align:center; border-bottom:1px solid var(--border); background:#f3f4f6; color:var(--ink);">Standard Metrics (higher &uarr; = better)</th>
+              <th colspan="3" style="text-align:center; border-bottom:1px solid var(--border); background:var(--accent-bg); color:var(--accent);">c_floor Colour Metrics</th>
+            </tr>
+            <tr>
+              <th class="num">Gray SSIM &uarr;</th>
+              <th class="num">RGB SSIM &uarr;</th>
+              <th class="num">PSNR &uarr;</th>
+              <th class="num">&Delta;E<sub>00</sub> &darr;</th>
+              <th class="num">HueErr &darr;</th>
+              <th class="num">a* 2-way &uarr;</th>
+            </tr>
+          </thead>
+          <tbody id="derma-models-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+<pre><code>pip install "git+https://github.com/linduine/c_floor.git"</code></pre>
+<pre><code>import c_floor
+
+# 1. Fit a grayscale-only floor (never sees test colour)
+floor = c_floor.LuminanceFloor(grid_size=32, squint=0.02).fit(train_images)
+floor_masks, floor_gaps = floor.predict_masks_and_gaps(test_images)
+
+# 2. Score your model against the floor with 95% bootstrap CIs
+report = c_floor.evaluate_families(
+    gt_images=test_images,
+    pred_images=model_outputs,
+    floor_masks=floor_masks,
+    n_boot=2000,
+)</code></pre>
+  </section>
+
+  <!-- ORIGIN STORY -->
+  <section id="origin">
+    <div class="step-badge">BACKGROUND</div>
+    <h2>How it started</h2>
+    <p class="plain" style="margin-bottom:0;">
+      <code>c_floor</code> grew out of a 7T fMRI study where I noticed that brain-to-image reconstructions often
+      recovered the scene accurately while getting the colours wrong
+      (<a href="https://zenodo.org/records/23973001" target="_blank" rel="noopener">preprint</a>,
+      <a href="https://linduine.github.io/nsd-color-methods/" target="_blank" rel="noopener">NSD methods walkthrough</a>).
+      I am now exploring whether the same evaluation approach can also be useful in medical imaging, where sharp
+      grayscale tissue edges can mislead standard RGB scores even when colour is wrong.
+    </p>
+  </section>
+
+  <footer>
+    Built by <strong>Nina Selezneva</strong> &middot; MIT License &middot;
+    <a href="https://github.com/linduine/c_floor">github.com/linduine/c_floor</a>
+  </footer>
+
+</div>
+
+<script src="walkthrough_data.js?v=5"></script>
+<script>
+(function () {
+  const DATA = window.CFLOOR_WALKTHROUGH_DATA;
+  if (!DATA) {
+    document.body.innerHTML = "<p style='padding:40px'>Missing walkthrough_data.js</p>";
+    return;
+  }
+
+  let currentMod = "pathmnist";
+  let currentAxis = "a";
+  let hueDeg = 180;
+  let chromaPct = 100;
+  let squintVal = 0.02;
+  let gridSize = 32;
+  let twRegime = "good";
+  let selectedRow = 0;
+
+  function labToRgb01(L, a, b) {
+    const fy = (L + 16) / 116;
+    const fx = a / 500 + fy;
+    const fz = fy - b / 200;
+    const d = 6 / 29;
+    const fInv = t => (t > d ? t * t * t : 3 * d * d * (t - 4 / 29));
+    const X = 0.95047 * fInv(fx), Y = fInv(fy), Z = 1.08883 * fInv(fz);
+    let r =  3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z;
+    let g = -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z;
+    let bl = 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
+    const enc = c => {
+      c = Math.max(0, Math.min(1, c));
+      return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+    };
+    return [enc(r), enc(g), enc(bl)];
+  }
+
+  function gaussianBlurReflect(field, W, H, sigma) {
+    if (sigma <= 0.05) return new Float32Array(field);
+    const radius = Math.max(1, Math.ceil(3 * sigma));
+    const kLen = 2 * radius + 1;
+    const kernel = new Float32Array(kLen);
+    let kSum = 0;
+    for (let i = -radius; i <= radius; i++) {
+      const v = Math.exp(-(i * i) / (2 * sigma * sigma));
+      kernel[i + radius] = v; kSum += v;
+    }
+    for (let i = 0; i < kLen; i++) kernel[i] /= kSum;
+    const reflect = (idx, lim) => {
+      while (idx < 0 || idx >= lim) {
+        if (idx < 0) idx = -idx - 1;
+        if (idx >= lim) idx = 2 * lim - idx - 1;
+      }
+      return idx;
+    };
+    const tmp = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        let s = 0;
+        for (let k = -radius; k <= radius; k++) s += field[y * W + reflect(x + k, W)] * kernel[k + radius];
+        tmp[y * W + x] = s;
+      }
+    }
+    const out = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        let s = 0;
+        for (let k = -radius; k <= radius; k++) s += tmp[reflect(y + k, H) * W + x] * kernel[k + radius];
+        out[y * W + x] = s;
+      }
+    }
+    return out;
+  }
+
+  function sobelMag(L, W, H) {
+    const out = new Float32Array(W * H);
+    const clamp = (v, lim) => Math.max(0, Math.min(lim - 1, v));
+    let maxV = 1e-6;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const at = (yy, xx) => L[clamp(yy, H) * W + clamp(xx, W)];
+        const gx = -at(y-1,x-1) + at(y-1,x+1) - 2*at(y,x-1) + 2*at(y,x+1) - at(y+1,x-1) + at(y+1,x+1);
+        const gy = -at(y-1,x-1) - 2*at(y-1,x) - at(y-1,x+1) + at(y+1,x-1) + 2*at(y+1,x) + at(y+1,x+1);
+        const m = Math.hypot(gx, gy);
+        out[y * W + x] = m;
+        if (m > maxV) maxV = m;
+      }
+    }
+    for (let i = 0; i < out.length; i++) out[i] /= maxV;
+    return out;
+  }
+
+  function computeRgbSsim(rgb1, rgb2, W, H) {
+    const C1 = 0.0001, C2 = 0.0009, half = 3;
+    let totalSsim = 0;
+    for (let ch = 0; ch < 3; ch++) {
+      let chSum = 0, chCnt = 0;
+      for (let y = half; y < H - half; y += 2) {
+        for (let x = half; x < W - half; x += 2) {
+          let m1 = 0, m2 = 0, n = 0;
+          for (let dy = -half; dy <= half; dy++) {
+            for (let dx = -half; dx <= half; dx++) {
+              const idx = ((y + dy) * W + (x + dx)) * 3 + ch;
+              m1 += rgb1[idx]; m2 += rgb2[idx]; n++;
+            }
+          }
+          m1 /= n; m2 /= n;
+          let v1 = 0, v2 = 0, cov = 0;
+          for (let dy = -half; dy <= half; dy++) {
+            for (let dx = -half; dx <= half; dx++) {
+              const idx = ((y + dy) * W + (x + dx)) * 3 + ch;
+              const d1 = rgb1[idx] - m1, d2 = rgb2[idx] - m2;
+              v1 += d1 * d1; v2 += d2 * d2; cov += d1 * d2;
+            }
+          }
+          v1 /= (n - 1); v2 /= (n - 1); cov /= (n - 1);
+          chSum += ((2 * m1 * m2 + C1) * (2 * cov + C2)) / ((m1 * m1 + m2 * m2 + C1) * (v1 + v2 + C2));
+          chCnt++;
+        }
+      }
+      totalSsim += chSum / chCnt;
+    }
+    return totalSsim / 3;
+  }
+
+  function computeHueError(a1, b1, a2, b2, minChroma = 3.0) {
+    let sum = 0, cnt = 0;
+    for (let i = 0; i < a1.length; i++) {
+      const low1 = Math.hypot(a1[i], b1[i]) < minChroma;
+      const low2 = Math.hypot(a2[i], b2[i]) < minChroma;
+      if (low1 && low2) continue;
+      if (low1 !== low2) { sum += 90.0; cnt++; }
+      else {
+        const h1 = Math.atan2(b1[i], a1[i]) * 180 / Math.PI;
+        const h2 = Math.atan2(b2[i], a2[i]) * 180 / Math.PI;
+        sum += Math.abs(((h1 - h2 + 180) % 360 + 360) % 360 - 180);
+        cnt++;
+      }
+    }
+    return cnt > 0 ? sum / cnt : 0.0;
+  }
+
+  function otsuSplit(vals) {
+    let vmin = Infinity, vmax = -Infinity;
+    for (let i = 0; i < vals.length; i++) {
+      if (vals[i] < vmin) vmin = vals[i];
+      if (vals[i] > vmax) vmax = vals[i];
+    }
+    const nBins = 48;
+    const hist = new Float64Array(nBins);
+    if (vmax - vmin < 1e-6) {
+      return { mask: new Uint8Array(vals.length), threshold: vmin, gap: 0.0, hist, vmin, vmax, bestBin: 0 };
+    }
+    const scale = (nBins - 1) / (vmax - vmin);
+    for (let i = 0; i < vals.length; i++) {
+      hist[Math.min(nBins - 1, Math.max(0, Math.floor((vals[i] - vmin) * scale)))]++;
+    }
+    const total = vals.length;
+    let sumAll = 0;
+    for (let b = 0; b < nBins; b++) sumAll += b * hist[b];
+    let wB = 0, sumB = 0, bestVar = -1, bestBin = 0;
+    for (let b = 0; b < nBins - 1; b++) {
+      wB += hist[b];
+      if (wB === 0) continue;
+      const wF = total - wB;
+      if (wF === 0) break;
+      sumB += b * hist[b];
+      const mB = sumB / wB, mF = (sumAll - sumB) / wF;
+      const v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > bestVar) { bestVar = v; bestBin = b; }
+    }
+    const threshold = vmin + (bestBin + 0.5) / scale;
+    const mask = new Uint8Array(vals.length);
+    let hiS = 0, hiN = 0, loS = 0, loN = 0;
+    for (let i = 0; i < vals.length; i++) {
+      if (vals[i] > threshold) { mask[i] = 1; hiS += vals[i]; hiN++; }
+      else { loS += vals[i]; loN++; }
+    }
+    const gap = (hiN > 0 && loN > 0) ? (hiS / hiN - loS / loN) : 0.0;
+    return { mask, threshold, gap, hist, vmin, vmax, bestBin };
+  }
+
+  function extractAxis(L, a, b, axis) {
+    const n = L.length;
+    const out = new Float32Array(n);
+    const cosW = Math.cos(75.4 * Math.PI / 180), sinW = Math.sin(75.4 * Math.PI / 180);
+    for (let i = 0; i < n; i++) {
+      if (axis === "L") out[i] = L[i];
+      else if (axis === "a") out[i] = a[i];
+      else if (axis === "b") out[i] = b[i];
+      else if (axis === "warm") out[i] = a[i] * cosW + b[i] * sinW;
+      else out[i] = Math.hypot(a[i], b[i]);
+    }
+    return out;
+  }
+
+  function toCommonGrid(mask, W, H, g) {
+    const bh = H / g, bw = W / g;
+    const out = new Uint8Array(g * g);
+    for (let gy = 0; gy < g; gy++) {
+      for (let gx = 0; gx < g; gx++) {
+        let sum = 0, cnt = 0;
+        const y0 = Math.floor(gy * bh), y1 = Math.floor((gy + 1) * bh);
+        const x0 = Math.floor(gx * bw), x1 = Math.floor((gx + 1) * bw);
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) { sum += mask[y * W + x]; cnt++; }
+        }
+        out[gy * g + gx] = (sum / Math.max(cnt, 1)) > 0.5 ? 1 : 0;
+      }
+    }
+    return out;
+  }
+
+  function drawRgbCanvas(canvas, rgb01, W, H) {
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+      img.data[i * 4 + 0] = Math.round(rgb01[i * 3 + 0] * 255);
+      img.data[i * 4 + 1] = Math.round(rgb01[i * 3 + 1] * 255);
+      img.data[i * 4 + 2] = Math.round(rgb01[i * 3 + 2] * 255);
+      img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function drawGrayCanvas(canvas, vals01, W, H) {
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+      const v = Math.max(0, Math.min(255, Math.round(vals01[i] * 255)));
+      img.data[i * 4 + 0] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function drawFieldHeatmap(canvas, vals, vmin, vmax, W, H) {
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(W, H);
+    const span = Math.max(vmax - vmin, 1e-6);
+    for (let i = 0; i < W * H; i++) {
+      const t = Math.max(0, Math.min(1, (vals[i] - vmin) / span));
+      let r, g, b;
+      if (t < 0.5) {
+        const u = t * 2;
+        r = 37 + (243 - 37) * u; g = 99 + (244 - 99) * u; b = 235 + (246 - 235) * u;
+      } else {
+        const u = (t - 0.5) * 2;
+        r = 243 + (220 - 243) * u; g = 244 + (38 - 244) * u; b = 246 + (38 - 246) * u;
+      }
+      img.data[i * 4 + 0] = Math.round(r); img.data[i * 4 + 1] = Math.round(g); img.data[i * 4 + 2] = Math.round(b); img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function setupHiDPI(canvas, logicalW, logicalH) {
+    const dpr = Math.max(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(logicalW * dpr);
+    canvas.height = Math.round(logicalH * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  }
+
+  function drawOtsuHistogram(canvas, res) {
+    const W = 360, H = 205;
+    const ctx = setupHiDPI(canvas, W, H);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    const padL = 14, padR = 14, padT = 18, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const nBins = res.hist.length;
+    let hMax = 1;
+    for (let i = 0; i < nBins; i++) if (res.hist[i] > hMax) hMax = res.hist[i];
+    const barW = plotW / nBins;
+    for (let i = 0; i < nBins; i++) {
+      const bh = (res.hist[i] / hMax) * plotH;
+      ctx.fillStyle = i > res.bestBin ? "#dc2626" : "#3b82f6";
+      ctx.globalAlpha = 0.78;
+      ctx.fillRect(padL + i * barW, padT + plotH - bh, Math.max(barW - 1, 1), bh);
+    }
+    ctx.globalAlpha = 1.0;
+    const tx = padL + (res.bestBin + 0.5) * barW;
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(tx, padT - 4); ctx.lineTo(tx, padT + plotH); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#111827";
+    ctx.font = "bold 11px Menlo, monospace";
+    ctx.textAlign = tx > W * 0.65 ? "right" : "left";
+    ctx.fillText(`cutoff = ${res.threshold.toFixed(1)}`, tx + (tx > W * 0.65 ? -5 : 5), padT + 10);
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "11px Menlo, monospace";
+    ctx.textAlign = "left"; ctx.fillText(res.vmin.toFixed(1), padL, H - 8);
+    ctx.textAlign = "right"; ctx.fillText(res.vmax.toFixed(1), W - padR, H - 8);
+  }
+
+  function drawTwoColourMask(canvas, mask, rgb01, W, H) {
+    let hi = [0,0,0,0], lo = [0,0,0,0];
+    for (let i = 0; i < W * H; i++) {
+      const tgt = mask[i] ? hi : lo;
+      tgt[0] += rgb01[i * 3 + 0]; tgt[1] += rgb01[i * 3 + 1]; tgt[2] += rgb01[i * 3 + 2]; tgt[3]++;
+    }
+    const hiC = hi[3] ? [hi[0]/hi[3]*255, hi[1]/hi[3]*255, hi[2]/hi[3]*255] : [140,140,140];
+    const loC = lo[3] ? [lo[0]/lo[3]*255, lo[1]/lo[3]*255, lo[2]/lo[3]*255] : [140,140,140];
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+      const c = mask[i] ? hiC : loC;
+      img.data[i * 4 + 0] = Math.round(c[0]); img.data[i * 4 + 1] = Math.round(c[1]); img.data[i * 4 + 2] = Math.round(c[2]); img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function drawLumHistogram(canvas, Lvals) {
+    const W = 320, H = 205;
+    const ctx = setupHiDPI(canvas, W, H);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    const nBins = 11;
+    const counts = new Float64Array(nBins);
+    let mean = 0;
+    for (let i = 0; i < Lvals.length; i++) {
+      const v = Math.max(0, Math.min(99.999, Lvals[i]));
+      counts[Math.floor((v / 100.0) * nBins)]++;
+      mean += Lvals[i];
+    }
+    mean /= Lvals.length;
+    let varSum = 0;
+    for (let i = 0; i < Lvals.length; i++) varSum += (Lvals[i] - mean) * (Lvals[i] - mean);
+    const sd = Math.sqrt(varSum / Lvals.length);
+
+    let maxC = 1;
+    for (let b = 0; b < nBins; b++) if (counts[b] > maxC) maxC = counts[b];
+    const padL = 16, padR = 16, padT = 22, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const barW = plotW / nBins;
+    for (let b = 0; b < nBins; b++) {
+      const bh = (counts[b] / maxC) * plotH;
+      const shade = Math.round(35 + (b / (nBins - 1)) * 175);
+      ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+      ctx.strokeStyle = "#9ca3af";
+      ctx.lineWidth = 1;
+      const x = padL + b * barW + 2;
+      const w = Math.max(barW - 4, 4);
+      ctx.fillRect(x, padT + plotH - bh, w, bh);
+      ctx.strokeRect(x, padT + plotH - bh, w, bh);
+    }
+    ctx.fillStyle = "#374151";
+    ctx.font = "bold 11px Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`mean=${mean.toFixed(1)}  std=${sd.toFixed(1)}`, padL, 14);
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "11px Menlo, monospace";
+    ctx.textAlign = "left"; ctx.fillText("L*=0 (dark)", padL, H - 8);
+    ctx.textAlign = "right"; ctx.fillText("L*=100 (white)", W - padR, H - 8);
+    return { mean, sd };
+  }
+
+  function drawSemanticReal(tile) {
+    drawBinaryMask(document.getElementById("cv-sem-gt"), tile.gt_mask_a_32, 32, 32);
+    drawBinaryMask(document.getElementById("cv-sem-out"), tile.sem_pred_a_32, 32, 32);
+    document.getElementById("cap-sem-out").textContent = "SemanticFloor output";
+    document.getElementById("cap-sem-iou").textContent = `Real fitted SemanticFloor vs. GT on this tile: IoU = ${tile.sem_tile_iou_a.toFixed(3)} (class label only cannot locate tile-specific borders)`;
+  }
+
+  function drawBinaryMask(canvas, mask, W, H) {
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+      const on = mask[i] === 1;
+      img.data[i * 4 + 0] = on ? 31 : 243;
+      img.data[i * 4 + 1] = on ? 41 : 244;
+      img.data[i * 4 + 2] = on ? 55 : 246;
+      img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  const cache = {};
+  for (const key of ["pathmnist", "dermamnist"]) {
+    const t = DATA.tiles[key];
+    const W = t.interactive_grid_size, N = W * W;
+    const rgb = new Float32Array(N * 3), L01 = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const c = labToRgb01(t.lab_L[i], t.lab_a[i], t.lab_b[i]);
+      rgb[i * 3 + 0] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2];
+      L01[i] = t.lab_L[i] / 100.0;
+    }
+    cache[key] = { rgb, L01, sobel: sobelMag(t.lab_L, W, W) };
+  }
+
+  // Section 1 ONLY (self-contained)
+  function updateSandbox() {
+    const t = DATA.tiles[currentMod];
+    const W = t.interactive_grid_size, H = W, N = W * H;
+    const L = t.lab_L, a0 = t.lab_a, b0 = t.lab_b;
+    const gtRgb = cache[currentMod].rgb;
+
+    const rad = hueDeg * Math.PI / 180;
+    const cs = Math.cos(rad), sn = Math.sin(rad), scale = chromaPct / 100.0;
+    const a1 = new Float32Array(N), b1 = new Float32Array(N), modRgb = new Float32Array(N * 3);
+    let deSum = 0;
+    for (let i = 0; i < N; i++) {
+      const na = (a0[i] * cs - b0[i] * sn) * scale;
+      const nb = (a0[i] * sn + b0[i] * cs) * scale;
+      a1[i] = na; b1[i] = nb;
+      deSum += Math.hypot(na - a0[i], nb - b0[i]);
+      const c = labToRgb01(L[i], na, nb);
+      modRgb[i * 3 + 0] = c[0]; modRgb[i * 3 + 1] = c[1]; modRgb[i * 3 + 2] = c[2];
+    }
+
+    drawRgbCanvas(document.getElementById("cv-orig"), gtRgb, W, H);
+    drawRgbCanvas(document.getElementById("cv-mod"), modRgb, W, H);
+    document.getElementById("orig-caption").textContent = `${t.name} (${t.class_name})`;
+    document.getElementById("mod-caption").textContent = `Hue +${hueDeg}° · Colour ${chromaPct}%`;
+    document.getElementById("lbl-hue").textContent = `${hueDeg}°`;
+    document.getElementById("lbl-chroma").textContent = `${chromaPct}%`;
+
+    const rgbSsim = computeRgbSsim(gtRgb, modRgb, W, H);
+    const hueErr = computeHueError(a0, b0, a1, b1);
+    const meanDe = deSum / N;
+    const gtA = otsuSplit(gaussianBlurReflect(extractAxis(L, a0, b0, "a"), W, H, 0.02 * H));
+    const modA = otsuSplit(gaussianBlurReflect(extractAxis(L, a1, b1, "a"), W, H, 0.02 * H));
+    const gapRatio = gtA.gap > 0 ? Math.round((modA.gap / gtA.gap) * 100) : 100;
+
+    document.getElementById("val-ssim").textContent = rgbSsim.toFixed(3);
+    document.getElementById("val-hue").textContent = `${hueErr.toFixed(1)}°`;
+    document.getElementById("val-de").textContent = meanDe.toFixed(1);
+    document.getElementById("val-gap").textContent = `${gapRatio}%`;
+
+    const isCorrupted = (hueDeg >= 25 || chromaPct <= 60);
+    document.getElementById("card-ssim").className = "metric-card " + (isCorrupted && rgbSsim >= 0.60 ? "fooled" : "good");
+    document.getElementById("note-ssim").textContent = (isCorrupted && rgbSsim >= 0.60) ? "Driven by sharp edges" : "Standard RGB score";
+    document.getElementById("card-hue").className = "metric-card " + (hueErr >= 15 ? "fooled" : "good");
+    document.getElementById("card-de").className = "metric-card " + (meanDe >= 8 ? "fooled" : (meanDe >= 3 ? "warn" : "good"));
+
+    const callout = document.getElementById("sandbox-callout");
+    if (chromaPct === 0) {
+      callout.innerHTML = `<strong>Notice what happened:</strong> All colour is gone, yet <strong>RGB SSIM stays at ${rgbSsim.toFixed(3)}</strong> because the black-and-white edges didn't move. <code>c_floor</code> catches the loss immediately (<code>HueErr = ${hueErr.toFixed(1)}&deg;</code>, contrast = 0%).`;
+    } else if (hueDeg >= 90) {
+      const desc = currentMod === "pathmnist" ? "pink/purple stain flipped green" : "lesion hue completely flipped";
+      callout.innerHTML = `<strong>Notice what happened:</strong> With the ${desc} (+${hueDeg}&deg;), <strong>RGB SSIM still scores ${rgbSsim.toFixed(3)}</strong>. Meanwhile <code>c_floor</code> flags the full <strong>${hueErr.toFixed(1)}&deg;</strong> hue flip and large &Delta;E (${meanDe.toFixed(1)}).`;
+    } else if (chromaPct < 100 || hueDeg > 0) {
+      callout.innerHTML = `<strong>Live check:</strong> Even with hue rotated +${hueDeg}&deg; and colour scaled to ${chromaPct}%, RGB SSIM stays at <strong>${rgbSsim.toFixed(3)}</strong>, while <code>c_floor</code> tracks the exact hue shift (${hueErr.toFixed(1)}&deg;) and colour distance (${meanDe.toFixed(1)}).`;
+    } else {
+      callout.innerHTML = `<strong>Unmodified original:</strong> Both RGB SSIM (<code>1.000</code>) and <code>c_floor</code> (<code>0.0&deg;</code>) agree. Click one of the presets above to see how RGB SSIM responds.`;
+    }
+  }
+
+  // Steps 1 & 2 (cleanly operates ONLY on the real clinical tile — no surprise cross-talk from Problem sliders!)
+  function updateDecompositionAndGrid() {
+    const t = DATA.tiles[currentMod];
+    const W = t.interactive_grid_size, H = W;
+    const gtRgb = cache[currentMod].rgb;
+    const sigma = squintVal * H;
+    document.getElementById("lbl-squint").textContent = `${squintVal.toFixed(3)} (σ = ${sigma.toFixed(1)} px)`;
+
+    const rawField = extractAxis(t.lab_L, t.lab_a, t.lab_b, currentAxis);
+    let rMin = Infinity, rMax = -Infinity;
+    for (let i = 0; i < rawField.length; i++) {
+      if (rawField[i] < rMin) rMin = rawField[i];
+      if (rawField[i] > rMax) rMax = rawField[i];
+    }
+    const blurred = gaussianBlurReflect(rawField, W, H, sigma);
+    const res = otsuSplit(blurred);
+
+    drawFieldHeatmap(document.getElementById("cv-field-raw"), rawField, rMin, rMax, W, H);
+    drawFieldHeatmap(document.getElementById("cv-field"), blurred, rMin, rMax, W, H);
+    drawOtsuHistogram(document.getElementById("cv-hist"), res);
+    drawTwoColourMask(document.getElementById("cv-otsu-two"), res.mask, gtRgb, W, H);
+    document.getElementById("cap-field-raw").textContent = `Raw ${currentAxis} (squint = 0.000)`;
+    document.getElementById("cap-field").textContent = `Blurred ${currentAxis} (squint = ${squintVal.toFixed(3)})`;
+    document.getElementById("cap-hist").textContent = `cutoff = ${res.threshold.toFixed(1)} · gap = ${res.gap.toFixed(1)}`;
+    document.getElementById("cap-otsu-two").textContent = `High vs. low ${currentAxis} region`;
+
+    // Step 2: full mask vs majority-voted grid
+    drawBinaryMask(document.getElementById("cv-mask-full"), res.mask, W, H);
+    const gMask = toCommonGrid(res.mask, W, H, gridSize);
+    drawBinaryMask(document.getElementById("cv-grid-gt"), gMask, gridSize, gridSize);
+
+    let on = 0;
+    for (let i = 0; i < gMask.length; i++) if (gMask[i]) on++;
+    document.getElementById("cap-grid-gt").textContent = `${gridSize}×${gridSize} majority vote`;
+    document.getElementById("grid-gt-pct").textContent = `${on} / ${gMask.length} (${Math.round(on / gMask.length * 100)}%)`;
+    document.getElementById("grid-block").textContent = `${W / gridSize}×${H / gridSize} px per cell`;
+
+    // Step 4: Both floors' inputs & outputs
+    drawGrayCanvas(document.getElementById("cv-lum-l"), cache[currentMod].L01, W, H);
+    drawGrayCanvas(document.getElementById("cv-lum-sobel"), cache[currentMod].sobel, W, H);
+    const hStats = drawLumHistogram(document.getElementById("cv-lum-hist"), t.lab_L);
+    document.getElementById("cap-lum-hist").textContent = `11 bins over [0, 100] · mean ${hStats.mean.toFixed(1)}, std ${hStats.sd.toFixed(1)}`;
+
+    const semClasses = currentMod === "pathmnist"
+      ? ["adipose", "background", "debris", "lymphocytes", "mucus", "smooth muscle", "normal colon mucosa", "cancer-associated stroma", "colorectal adenocarcinoma"]
+      : ["actinic keratoses", "basal cell carcinoma", "benign keratosis", "dermatofibroma", "melanoma", "melanocytic nevi", "vascular lesions"];
+    document.getElementById("sem-vec-box").innerHTML = semClasses.map((cls, idx) => {
+      const on = cls === t.class_name;
+      return `<div style="${on ? "color:var(--accent);font-weight:700;" : ""}">[${on ? "1" : "0"}] class ${idx}: ${cls}</div>`;
+    }).join("");
+    drawSemanticReal(t);
+
+    const aud = DATA.audit[currentMod];
+    document.getElementById("img-orig-ref").src = t.orig_png;
+    document.getElementById("cap-orig-ref").textContent = `${t.name} (${t.class_name})`;
+    document.getElementById("img-lum-native32").src = t.lum_native32_png;
+    const blurSsim = aud.lum_floor_blurred_ssim_rgb !== undefined ? aud.lum_floor_blurred_ssim_rgb.toFixed(3) : aud.lum_floor_blurred.ssim_rgb.toFixed(3);
+    document.getElementById("cap-lum-native32").textContent = `Predicted colour + coarse 32×32 grayscale (RGB SSIM ${blurSsim})`;
+    document.getElementById("img-lum-pred").src = t.lum_png;
+    document.getElementById("cap-lum-pred").textContent = `Same predicted colour + sharp 128×128 grayscale (RGB SSIM ${aud.lum_floor_sharp.ssim_rgb.toFixed(3)})`;
+
+    document.getElementById("img-res-orig").src = DATA.tiles.pathmnist.orig_png;
+    document.getElementById("cap-res-orig").textContent = `${DATA.tiles.pathmnist.class_name} (reference)`;
+    document.getElementById("img-res-lum").src = DATA.tiles.pathmnist.lum_png;
+    const pAud = DATA.audit.pathmnist;
+    document.getElementById("cap-res-lum").textContent = `RGB SSIM ${pAud.lum_floor_sharp.ssim_rgb.toFixed(3)} · PSNR ${pAud.lum_floor_sharp.psnr_db.toFixed(1)} dB · HueErr ${pAud.lum_floor_sharp.hue_error_deg.toFixed(1)}°`;
+    document.getElementById("img-res-taesd").src = DATA.tiles.pathmnist.taesd_png;
+    document.getElementById("cap-res-taesd").textContent = `RGB SSIM ${pAud.taesd.ssim_rgb.toFixed(3)} · PSNR ${pAud.taesd.psnr_db.toFixed(1)} dB · HueErr ${pAud.taesd.hue_error_deg.toFixed(1)}°`;
+  }
+
+  // Step 3: Two-Way Retrieval Matrix
+  const MATRICES = {
+    good: [
+      [0.92, 0.24, 0.18, 0.31, 0.22, 0.15],
+      [0.21, 0.89, 0.27, 0.19, 0.25, 0.29],
+      [0.19, 0.26, 0.94, 0.22, 0.17, 0.24],
+      [0.29, 0.18, 0.20, 0.91, 0.28, 0.21],
+      [0.24, 0.23, 0.16, 0.27, 0.88, 0.26],
+      [0.17, 0.28, 0.22, 0.20, 0.25, 0.93]
+    ],
+    constant: [
+      [0.54, 0.54, 0.54, 0.54, 0.54, 0.54],
+      [0.48, 0.48, 0.48, 0.48, 0.48, 0.48],
+      [0.61, 0.61, 0.61, 0.61, 0.61, 0.61],
+      [0.43, 0.43, 0.43, 0.43, 0.43, 0.43],
+      [0.57, 0.57, 0.57, 0.57, 0.57, 0.57],
+      [0.51, 0.51, 0.51, 0.51, 0.51, 0.51]
+    ],
+    random: [
+      [0.28, 0.41, 0.22, 0.35, 0.19, 0.31],
+      [0.39, 0.25, 0.33, 0.21, 0.44, 0.27],
+      [0.24, 0.36, 0.31, 0.29, 0.22, 0.42],
+      [0.37, 0.23, 0.40, 0.27, 0.34, 0.18],
+      [0.21, 0.38, 0.26, 0.43, 0.29, 0.33],
+      [0.35, 0.27, 0.38, 0.24, 0.31, 0.26]
+    ]
+  };
+
+  function renderTwoWay() {
+    const M = MATRICES[twRegime], N = M.length;
+    let mwSum = 0, naiveSum = 0;
+    for (let i = 0; i < N; i++) {
+      const d = M[i][i];
+      let rb = 0, rt = 0, cb = 0, ct = 0;
+      for (let j = 0; j < N; j++) {
+        if (j !== i) { if (d > M[i][j]) rb++; else if (d === M[i][j]) rt++; }
+        if (j !== i) { if (d > M[j][i]) cb++; else if (d === M[j][i]) ct++; }
+      }
+      mwSum += 0.5 * ((rb + 0.5 * rt) / (N - 1) + (cb + 0.5 * ct) / (N - 1));
+      naiveSum += 0.5 * ((rb + rt) / (N - 1) + (cb + ct) / (N - 1));
+    }
+    const mwScore = mwSum / N, naiveScore = naiveSum / N;
+
+    let html = "<thead><tr><th>True\\Pred</th>";
+    for (let j = 0; j < N; j++) html += `<th>P${j+1}</th>`;
+    html += "</tr></thead><tbody>";
+    for (let i = 0; i < N; i++) {
+      html += `<tr><th>Img ${i+1}</th>`;
+      for (let j = 0; j < N; j++) {
+        const v = M[i][j];
+        const alpha = Math.min(0.85, Math.max(0.06, v * 0.78));
+        const fg = alpha > 0.55 ? "#ffffff" : "#111827";
+        const cls = (i === j ? "diag " : "") + (i === selectedRow ? "sel-row" : "");
+        html += `<td class="${cls}" data-row="${i}" style="background:rgba(4,120,87,${alpha.toFixed(2)});color:${fg};">${v.toFixed(2)}</td>`;
+      }
+      html += "</tr>";
+    }
+    html += "</tbody>";
+    const tbl = document.getElementById("iou-mat");
+    tbl.innerHTML = html;
+    tbl.querySelectorAll("td").forEach(td => td.addEventListener("click", () => {
+      selectedRow = Number(td.dataset.row); renderTwoWay();
+    }));
+
+    document.getElementById("tw-val-mw").textContent = mwScore.toFixed(3);
+    document.getElementById("tw-val-naive").textContent = naiveScore.toFixed(3);
+    document.getElementById("tw-card-mw").className = "metric-card " + (mwScore > 0.7 ? "good" : "warn");
+    document.getElementById("tw-card-naive").className = "metric-card " + (twRegime === "constant" ? "fooled" : "good");
+
+    const d = M[selectedRow][selectedRow];
+    let rb = 0, rt = 0;
+    for (let j = 0; j < N; j++) {
+      if (j === selectedRow) continue;
+      if (d > M[selectedRow][j]) rb++; else if (d === M[selectedRow][j]) rt++;
+    }
+    const exp = document.getElementById("tw-explain");
+    if (twRegime === "constant") {
+      exp.className = "note-box danger";
+      exp.innerHTML = `<strong>Row Img ${selectedRow+1}:</strong> Because the constant model outputs the same mask every time, all 6 predictions tie (<code>${d.toFixed(2)}</code>). A naive <code>&ge;</code> rule counts all 5 ties as wins (inflating the score to <strong>${naiveScore.toFixed(3)}</strong>). Half-credit ties hold it strictly at <strong>0.500</strong>.`;
+    } else if (twRegime === "good") {
+      exp.className = "note-box";
+      exp.innerHTML = `<strong>Look at row Img ${selectedRow+1}:</strong> Its own prediction (<code>${d.toFixed(2)}</code>) easily beats all ${rb}/${N-1} other predictions. Across every row and column, the overall score is <strong>${mwScore.toFixed(3)}</strong>.`;
+    } else {
+      exp.className = "note-box";
+      exp.innerHTML = `<strong>Look at row Img ${selectedRow+1}:</strong> Its own prediction (<code>${d.toFixed(2)}</code>) only beats ${rb}/${N-1} distractors, so random outputs stay right around chance (<code>~0.50</code>).`;
+    }
+  }
+
+  // Step 5: Hue Error Trap
+  const HUE_PAIRS = {
+    "red-grey": {
+      gt: [55, 40, 0], pr: [55, 0, 0], gtLbl: "Pure Red", prLbl: "Neutral Grey",
+      naive: 0.0, cf: 90.0,
+      note: "Because atan2(0, 0) = 0° equals atan2(0, 40) = 0°, naive hue error thinks grey matches red! c_floor charges 90.0°."
+    },
+    "grey-blue": {
+      gt: [55, 0, 0], pr: [55, 0, -40], gtLbl: "Neutral Grey", prLbl: "Invented Blue",
+      naive: 90.0, cf: 90.0,
+      note: "Inventing colour on a grey region gets the exact same 90.0° penalty, no matter which hue was invented."
+    },
+    "pink-green": {
+      gt: [50, 35, -15], pr: [50, -35, 15], gtLbl: "H&E Pink", prLbl: "Flipped Green",
+      naive: 180.0, cf: 180.0,
+      note: "Both sides are colourful, so c_floor measures the full 180.0° opposite-hue error."
+    },
+    "grey-grey": {
+      gt: [55, 0, 0], pr: [55, 1, 0], gtLbl: "Neutral Grey", prLbl: "Neutral Grey",
+      naive: 0.0, cf: null,
+      note: "Both pixels are nearly grey (chroma < 3.0), so hue angle isn't meaningful and is safely skipped."
+    }
+  };
+
+  function renderHuePair(key) {
+    const p = HUE_PAIRS[key];
+    const cGt = labToRgb01(...p.gt).map(v => Math.round(v * 255));
+    const cPr = labToRgb01(...p.pr).map(v => Math.round(v * 255));
+    document.getElementById("sw-gt").style.background = `rgb(${cGt.join(",")})`;
+    document.getElementById("sw-pr").style.background = `rgb(${cPr.join(",")})`;
+    document.getElementById("sw-gt-lbl").textContent = p.gtLbl;
+    document.getElementById("sw-pr-lbl").textContent = p.prLbl;
+    document.getElementById("sw-gt-ab").textContent = `a*=${p.gt[1]}, b*=${p.gt[2]}`;
+    document.getElementById("sw-pr-ab").textContent = `a*=${p.pr[1]}, b*=${p.pr[2]}`;
+    document.getElementById("sw-caption").textContent = p.note;
+    document.getElementById("hue-val-naive").textContent = `${p.naive.toFixed(1)}°`;
+    document.getElementById("hue-val-cf").textContent = p.cf === null ? "skipped" : `${p.cf.toFixed(1)}°`;
+    document.getElementById("hue-card-naive").className = "metric-card " + (key === "red-grey" ? "fooled" : "good");
+    document.getElementById("hue-card-cf").className = "metric-card good";
+  }
+
+  function renderAuditTable() {
+    const p = DATA.audit.pathmnist;
+    const secRow = title => `<tr><td colspan="7" style="background:#f3f4f6;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#374151;padding:6px 10px;">${title}</td></tr>`;
+    const fmtRow = (row) => {
+      const ssimTxt = (row.bestCol === "all3" || row.bestCol === "ssim") ? `<strong style="color:var(--danger);">${row.r.ssim_rgb.toFixed(3)}</strong>` : row.r.ssim_rgb.toFixed(3);
+      const psnrTxt = row.bestCol === "all3" ? `<strong style="color:var(--danger);">${row.r.psnr_db.toFixed(1)} dB</strong>` : `${row.r.psnr_db.toFixed(1)} dB`;
+      const pccTxt = row.bestCol === "all3" ? `<strong style="color:var(--danger);">${row.r.pearson_r.toFixed(3)}</strong>` : row.r.pearson_r.toFixed(3);
+      const deTxt = row.bestCol === "color" ? `<strong style="color:var(--accent);">${row.r.delta_e00.toFixed(2)}</strong>` : row.r.delta_e00.toFixed(2);
+      const hueTxt = row.bestCol === "color" ? `<strong style="color:var(--accent);">${row.r.hue_error_deg.toFixed(1)}&deg;</strong>` : `${row.r.hue_error_deg.toFixed(1)}&deg;`;
+      return `
+        <tr class="${row.cls}">
+          <td>${row.name}</td>
+          <td class="num">${ssimTxt}</td>
+          <td class="num">${psnrTxt}</td>
+          <td class="num">${pccTxt}</td>
+          <td class="num">${deTxt}</td>
+          <td class="num">${hueTxt}</td>
+          <td style="font-size:12.4px;color:var(--muted);">${row.note}</td>
+        </tr>
+      `;
+    };
+    const modelRows = [
+      { name: "<strong>TAESD</strong> (real pretrained VAE)", r: p.taesd, cls: "highlight-good", bestCol: "color", note: "Beats floor on colour; softened edges hurt SSIM" },
+      { name: "<strong>LuminanceFloor</strong> (grayscale-only floor)", r: p.lum_floor_sharp, cls: "highlight-bad", bestCol: "all3", note: "Zero test colour, yet wins all 3 std metrics via sharp L*" }
+    ];
+    const stressRows = [
+      { name: "Pure black &amp; white (<code>a*=0, b*=0</code>)", r: p.grayscale, cls: "highlight-bad", bestCol: "ssim", note: "Zero colour, still beats VAE on RGB SSIM" },
+      { name: "Flipped bright green (<code>&minus;a*, &minus;b*</code>)", r: p.hue_inverted, cls: "highlight-bad", bestCol: "ssim", note: "Wrong hue, still beats VAE on RGB SSIM" },
+      { name: "LuminanceFloor with blurred <code>32&times;32</code> L*", r: p.lum_floor_blurred, cls: "", bestCol: "none", note: "Blurring L* alone drops RGB SSIM &minus;0.52" }
+    ];
+    document.getElementById("audit-tbody").innerHTML =
+      secRow("A. Real Model vs. Grayscale-Only Floor") +
+      modelRows.map(fmtRow).join("") +
+      secRow("B. Metric Stress-Tests (Not Competing Models)") +
+      stressRows.map(fmtRow).join("");
+
+    // Render DermaMNIST 3-model comparison panel
+    if (DATA.derma_models) {
+      const dm = DATA.derma_models;
+      const cards = [
+        { img: dm.orig_png, title: "Original (melanoma)", sub: `a* gap = ${dm.orig_a_gap.toFixed(1)}`, tag: "Reference", cls: "gray" },
+        { img: dm.models.taesd.png, title: "TAESD (pretrained VAE)", sub: `a* gap = ${dm.models.taesd.tile_a_gap.toFixed(1)}`, tag: `HueErr ${dm.models.taesd.hue_error_deg.toFixed(1)}° · ΔE ${dm.models.taesd.delta_e00.toFixed(2)}`, cls: "green" },
+        { img: dm.models.convae.png, title: "DermaConvAE (RGB MSE)", sub: `a* gap = ${dm.models.convae.tile_a_gap.toFixed(1)}`, tag: `HueErr ${dm.models.convae.hue_error_deg.toFixed(1)}° · a* 2-way ${dm.models.convae.a_two_way.toFixed(3)}`, cls: "red" },
+        { img: dm.models.gray2color.png, title: "Gray2ColorUNet (gray→RGB)", sub: `a* gap = ${dm.models.gray2color.tile_a_gap.toFixed(1)} (brown!)`, tag: `Gray SSIM ${dm.models.gray2color.ssim_gray.toFixed(3)} · HueErr ${dm.models.gray2color.hue_error_deg.toFixed(1)}°`, cls: "red" }
+      ];
+      document.getElementById("derma-model-cards").innerHTML = cards.map(c => `
+        <div class="canvas-card" style="padding:10px;">
+          <img class="tile-img" src="${c.img}" alt="${c.title}">
+          <div class="canvas-title">${c.title}</div>
+          <div class="canvas-caption">${c.sub}</div>
+          <div class="tag ${c.cls}">${c.tag}</div>
+        </div>
+      `).join("");
+
+      const dRows = [
+        { name: "TAESD (pretrained SD VAE, zero medical tuning)", m: dm.models.taesd, cls: "highlight-good" },
+        { name: "DermaConvAE (trained RGB MSE bottleneck)", m: dm.models.convae, cls: "" },
+        { name: "Gray2ColorUNet (trained gray → RGB, zero test colour)", m: dm.models.gray2color, cls: "highlight-bad" }
+      ];
+      document.getElementById("derma-models-tbody").innerHTML = dRows.map(r => `
+        <tr class="${r.cls}">
+          <td>${r.name}</td>
+          <td class="num"><strong>${r.m.ssim_gray.toFixed(3)}</strong></td>
+          <td class="num">${r.m.ssim_rgb.toFixed(3)}</td>
+          <td class="num">${r.m.psnr_db.toFixed(1)} dB</td>
+          <td class="num">${r.m.delta_e00.toFixed(2)}</td>
+          <td class="num">${r.m.hue_error_deg.toFixed(1)}&deg;</td>
+          <td class="num">${r.m.a_two_way.toFixed(3)}</td>
+        </tr>
+      `).join("");
+    }
+  }
+
+  // Controls
+  document.getElementById("sl-hue").addEventListener("input", e => {
+    hueDeg = Number(e.target.value);
+    document.querySelectorAll("#preset-btns .preset-btn").forEach(b => b.classList.remove("active"));
+    updateSandbox();
+  });
+  document.getElementById("sl-chroma").addEventListener("input", e => {
+    chromaPct = Number(e.target.value);
+    document.querySelectorAll("#preset-btns .preset-btn").forEach(b => b.classList.remove("active"));
+    updateSandbox();
+  });
+  document.getElementById("sl-squint").addEventListener("input", e => {
+    squintVal = Number(e.target.value) / 1000.0;
+    updateDecompositionAndGrid();
+  });
+  document.querySelectorAll("#modality-tabs .tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#modality-tabs .tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentMod = btn.dataset.mod;
+      updateSandbox();
+      updateDecompositionAndGrid();
+    });
+  });
+  document.querySelectorAll("#preset-btns .preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#preset-btns .preset-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      hueDeg = Number(btn.dataset.hue);
+      chromaPct = Number(btn.dataset.chroma);
+      document.getElementById("sl-hue").value = hueDeg;
+      document.getElementById("sl-chroma").value = chromaPct;
+      updateSandbox();
+    });
+  });
+  document.querySelectorAll("#axis-tabs .tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#axis-tabs .tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentAxis = btn.dataset.axis;
+      updateDecompositionAndGrid();
+    });
+  });
+  document.querySelectorAll("#grid-btns .preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#grid-btns .preset-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      gridSize = Number(btn.dataset.grid);
+      updateDecompositionAndGrid();
+    });
+  });
+  document.querySelectorAll("#tw-btns .preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tw-btns .preset-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      twRegime = btn.dataset.regime;
+      renderTwoWay();
+    });
+  });
+  document.querySelectorAll("#results-tabs .tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#results-tabs .tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const isPath = btn.dataset.res === "path";
+      document.getElementById("res-panel-path").style.display = isPath ? "block" : "none";
+      document.getElementById("res-panel-derma").style.display = isPath ? "none" : "block";
+    });
+  });
+
+  document.querySelectorAll("#hue-pair-btns .preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#hue-pair-btns .preset-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderHuePair(btn.dataset.pair);
+    });
+  });
+
+  function drawRidgePlots() {
+    const rv = DATA.ridge_viz;
+    if (!rv) return;
+
+    // Plot 1: Held-out R² vs log10(alpha)
+    const c1 = document.getElementById("cv-ridge-alpha");
+    const W1 = 380, H1 = 210;
+    const ctx1 = setupHiDPI(c1, W1, H1);
+    ctx1.clearRect(0, 0, W1, H1);
+    ctx1.fillStyle = "#ffffff"; ctx1.fillRect(0, 0, W1, H1);
+
+    const padL = 42, padR = 16, padT = 22, padB = 30;
+    const pW = W1 - padL - padR, pH = H1 - padT - padB;
+    const ys = rv.r2_a.concat(rv.r2_b);
+    const yMin = Math.max(-0.5, Math.min(0, Math.min(...ys) - 0.05));
+    const yMax = Math.max(0.75, Math.max(...ys) + 0.08);
+    const xPos = idx => padL + (idx / (rv.alphas_log10.length - 1)) * pW;
+    const yPos = v => padT + (1 - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin)) * pH;
+
+    // Grid & zero line
+    ctx1.strokeStyle = "#e5e7eb"; ctx1.lineWidth = 1;
+    for (const yv of [0, 0.25, 0.5, 0.75]) {
+      if (yv < yMin || yv > yMax) continue;
+      const y = yPos(yv);
+      ctx1.beginPath(); ctx1.moveTo(padL, y); ctx1.lineTo(W1 - padR, y); ctx1.stroke();
+      ctx1.fillStyle = "#6b7280"; ctx1.font = "10.5px Menlo, monospace"; ctx1.textAlign = "right";
+      ctx1.fillText(yv.toFixed(2), padL - 5, y + 3);
+    }
+
+    // Highlight best alpha for a*
+    const bestIdx = rv.alphas_log10.indexOf(rv.best_log10_a);
+    if (bestIdx >= 0) {
+      const bx = xPos(bestIdx);
+      ctx1.strokeStyle = "#9ca3af"; ctx1.setLineDash([4, 3]);
+      ctx1.beginPath(); ctx1.moveTo(bx, padT); ctx1.lineTo(bx, padT + pH); ctx1.stroke();
+      ctx1.setLineDash([]);
+    }
+
+    function drawLine(vals, color) {
+      ctx1.strokeStyle = color; ctx1.lineWidth = 2.2;
+      ctx1.beginPath();
+      vals.forEach((v, i) => {
+        const x = xPos(i), y = yPos(v);
+        if (i === 0) ctx1.moveTo(x, y); else ctx1.lineTo(x, y);
+      });
+      ctx1.stroke();
+      vals.forEach((v, i) => {
+        ctx1.fillStyle = color;
+        ctx1.beginPath(); ctx1.arc(xPos(i), yPos(v), 3.3, 0, Math.PI * 2); ctx1.fill();
+      });
+    }
+    drawLine(rv.r2_a, "#dc2626");
+    drawLine(rv.r2_b, "#2563eb");
+
+    // X ticks
+    ctx1.fillStyle = "#6b7280"; ctx1.font = "10.5px Menlo, monospace"; ctx1.textAlign = "center";
+    rv.alphas_log10.forEach((e, i) => ctx1.fillText(`1e${e}`, xPos(i), H1 - 10));
+
+    // Legend
+    ctx1.font = "bold 10.5px Menlo, monospace"; ctx1.textAlign = "left";
+    ctx1.fillStyle = "#dc2626"; ctx1.fillText(`a* (peak R²=${Math.max(...rv.r2_a).toFixed(3)} at 1e${rv.best_log10_a})`, padL + 4, 13);
+    ctx1.fillStyle = "#2563eb"; ctx1.fillText(`b* (peak ${Math.max(...rv.r2_b).toFixed(3)})`, padL + 195, 13);
+    document.getElementById("cap-ridge-alpha").innerHTML = `20% validation split picks interior &alpha; = 10<sup>${rv.best_log10_a}</sup> (a*) and 10<sup>${rv.best_log10_b}</sup> (b*)`;
+
+    // Plot 2: Variance calibration (True vs Raw Ridge vs Calibrated a* distributions)
+    const c2 = document.getElementById("cv-ridge-cal");
+    const W2 = 380, H2 = 210;
+    const ctx2 = setupHiDPI(c2, W2, H2);
+    ctx2.clearRect(0, 0, W2, H2);
+    ctx2.fillStyle = "#ffffff"; ctx2.fillRect(0, 0, W2, H2);
+
+    const nB = rv.hist_true_a.length;
+    const hMax = Math.max(...rv.hist_true_a, ...rv.hist_raw_a, ...rv.hist_cal_a, 0.05) * 1.12;
+    const x2 = i => padL + ((i + 0.5) / nB) * pW;
+    const y2 = v => padT + (1 - v / hMax) * pH;
+
+    // Ground truth shaded bars
+    const bw = pW / nB;
+    ctx2.fillStyle = "rgba(17, 24, 39, 0.14)";
+    for (let i = 0; i < nB; i++) {
+      const h = (rv.hist_true_a[i] / hMax) * pH;
+      ctx2.fillRect(padL + i * bw, padT + pH - h, Math.max(bw - 1, 1), h);
+    }
+
+    function drawCurve(arr, color, dashed) {
+      ctx2.strokeStyle = color; ctx2.lineWidth = 2.2;
+      if (dashed) ctx2.setLineDash([5, 3]); else ctx2.setLineDash([]);
+      ctx2.beginPath();
+      arr.forEach((v, i) => {
+        if (i === 0) ctx2.moveTo(x2(i), y2(v)); else ctx2.lineTo(x2(i), y2(v));
+      });
+      ctx2.stroke();
+      ctx2.setLineDash([]);
+    }
+    drawCurve(rv.hist_raw_a, "#9ca3af", true);
+    drawCurve(rv.hist_cal_a, "#047857", false);
+
+    ctx2.fillStyle = "#6b7280"; ctx2.font = "10.5px Menlo, monospace";
+    ctx2.textAlign = "left"; ctx2.fillText(`a*=${rv.hist_edges[0]}`, padL, H2 - 10);
+    ctx2.textAlign = "right"; ctx2.fillText(`a*=${rv.hist_edges[rv.hist_edges.length - 1]}`, W2 - padR, H2 - 10);
+
+    ctx2.font = "bold 10px Menlo, monospace"; ctx2.textAlign = "left";
+    ctx2.fillStyle = "#374151"; ctx2.fillText(`True (std=${rv.std_true_a})`, padL, 13);
+    ctx2.fillStyle = "#6b7280"; ctx2.fillText(`Raw (-- ${rv.std_raw_a})`, padL + 112, 13);
+    ctx2.fillStyle = "#047857"; ctx2.fillText(`Calibrated (${rv.std_cal_a})`, padL + 220, 13);
+    document.getElementById("cap-ridge-cal").textContent = `Test a* spread: true std=${rv.std_true_a} · raw ridge=${rv.std_raw_a} (shrunk) · calibrated=${rv.std_cal_a}`;
+  }
+
+  function drawRankingFlipChart() {
+    const p = DATA.audit.pathmnist;
+    const c = document.getElementById("cv-ranking-flip");
+    if (!c || !p) return;
+    const W = 760, H = 250;
+    const ctx = setupHiDPI(c, W, H);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+
+    // Legend top
+    ctx.font = "bold 12px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillStyle = "#dc2626"; ctx.fillRect(160, 10, 14, 12);
+    ctx.fillStyle = "#111827"; ctx.textAlign = "left";
+    ctx.fillText("LuminanceFloor (zero test colour)", 180, 20);
+    ctx.fillStyle = "#047857"; ctx.fillRect(420, 10, 14, 12);
+    ctx.fillStyle = "#111827";
+    ctx.fillText("TAESD (real VAE — keeps H&E stain)", 440, 20);
+
+    const items = [
+      { label: "RGB SSIM ↑", lum: p.lum_floor_sharp.ssim_rgb, tae: p.taesd.ssim_rgb, max: 1.0, fmt: v => v.toFixed(3), group: "std" },
+      { label: "PSNR (dB) ↑", lum: p.lum_floor_sharp.psnr_db, tae: p.taesd.psnr_db, max: 32.0, fmt: v => v.toFixed(1) + " dB", group: "std" },
+      { label: "Pearson r ↑", lum: p.lum_floor_sharp.pearson_r, tae: p.taesd.pearson_r, max: 1.0, fmt: v => v.toFixed(3), group: "std" },
+      { label: "ΔE00 error ↓", lum: p.lum_floor_sharp.delta_e00, tae: p.taesd.delta_e00, max: 6.5, fmt: v => v.toFixed(2), group: "err" },
+      { label: "HueErr (°) ↓", lum: p.lum_floor_sharp.hue_error_deg, tae: p.taesd.hue_error_deg, max: 13.5, fmt: v => v.toFixed(1) + "°", group: "err" }
+    ];
+
+    const labelX = 148, barX = 160, barMaxW = 470;
+    let y = 42;
+    items.forEach((it, idx) => {
+      if (idx === 3) {
+        // Subtle divider between Standard Metrics (higher better) and Colour Errors (lower better)
+        ctx.strokeStyle = "#e5e7eb"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(20, y - 4); ctx.lineTo(W - 20, y - 4); ctx.stroke();
+        ctx.fillStyle = "#047857"; ctx.font = "bold 10.5px Menlo, monospace"; ctx.textAlign = "right";
+        ctx.fillText("COLOUR ERROR (LOWER = BETTER)", W - 20, y + 8);
+        y += 16;
+      } else if (idx === 0) {
+        ctx.fillStyle = "#b91c1c"; ctx.font = "bold 10.5px Menlo, monospace"; ctx.textAlign = "right";
+        ctx.fillText("STANDARD METRICS (HIGHER = BETTER)", W - 20, y - 4);
+      }
+
+      // Metric label
+      ctx.fillStyle = "#111827"; ctx.font = "bold 12.5px Menlo, monospace"; ctx.textAlign = "right";
+      ctx.fillText(it.label, labelX, y + 18);
+
+      // LuminanceFloor bar
+      const wLum = Math.max(4, (it.lum / it.max) * barMaxW);
+      ctx.fillStyle = "#dc2626";
+      ctx.globalAlpha = 0.82;
+      ctx.fillRect(barX, y + 2, wLum, 12);
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = "#991b1b"; ctx.font = "bold 11.5px Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillText(it.fmt(it.lum), barX + wLum + 7, y + 12);
+
+      // TAESD bar
+      const wTae = Math.max(4, (it.tae / it.max) * barMaxW);
+      ctx.fillStyle = "#047857";
+      ctx.globalAlpha = 0.88;
+      ctx.fillRect(barX, y + 17, wTae, 12);
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = "#065f46"; ctx.font = "bold 11.5px Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillText(it.fmt(it.tae), barX + wTae + 7, y + 27);
+
+      y += 37;
+    });
+  }
+
+  updateSandbox();
+  updateDecompositionAndGrid();
+  renderTwoWay();
+  renderHuePair("red-grey");
+  renderAuditTable();
+  drawRidgePlots();
+  drawRankingFlipChart();
+})();
+</script>
+</body>
+</html>
