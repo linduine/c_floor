@@ -26,7 +26,7 @@ from scipy.ndimage import gaussian_filter, sobel
 from skimage.color import lab2rgb
 from skimage.transform import resize
 
-from .color import CHANNELS, WARM_ANGLE, fields_from_lab, to_lab
+from .color import CHANNELS, COLOR_NAMES, WARM_ANGLE, color_histogram, fields_from_lab, to_lab
 from .families import (
     DEFAULT_GRID,
     DEFAULT_SQUINT,
@@ -73,12 +73,13 @@ def fit_ridge(
 
     best_r2 = -np.inf
     best_a = float(alphas[0])
-    tot_va = np.maximum(((Yc[va] - Yc[va].mean(axis=0)) ** 2).sum(axis=0), 1e-12)
+    tot_va = float(((Yc[va] - Yc[va].mean(axis=0)) ** 2).sum())
+    tot_va = max(tot_va, 1e-12)
     for alpha in alphas:
         W_try = np.linalg.solve(A_tr + float(alpha) * eye, B_tr)
         pred_va = Xz[va] @ W_try
-        ss_va = ((Yc[va] - pred_va) ** 2).sum(axis=0)
-        r2 = float(np.mean(1.0 - ss_va / tot_va))
+        ss_va = float(((Yc[va] - pred_va) ** 2).sum())
+        r2 = 1.0 - ss_va / tot_va
         if r2 > best_r2:
             best_r2 = r2
             best_a = float(alpha)
@@ -232,6 +233,8 @@ class SemanticFloor:
         self.seed = int(seed)
         self.fits_: dict[str, dict[str, Any]] = {}
         self.mean_masks_: dict[str, np.ndarray] = {}
+        self.hist_fit_: dict[str, Any] | None = None
+        self.mean_hist_: np.ndarray | None = None
         self.n_fit_: int = 0
 
     def _resolve_features(
@@ -241,21 +244,31 @@ class SemanticFloor:
             return np.asarray(X[ch], dtype=np.float64)
         return np.asarray(X, dtype=np.float64)
 
+    def _resolve_hist_features(self, X: np.ndarray | Mapping[str, np.ndarray]) -> np.ndarray:
+        if isinstance(X, Mapping):
+            if "hist" in X:
+                return np.asarray(X["hist"], dtype=np.float64)
+            return np.asarray(next(iter(X.values())), dtype=np.float64)
+        return np.asarray(X, dtype=np.float64)
+
     def fit(
         self,
         X: np.ndarray | Mapping[str, np.ndarray],
         images: Sequence[np.ndarray] | None = None,
         target_masks: Mapping[str, np.ndarray] | None = None,
+        target_hists: np.ndarray | None = None,
     ) -> "SemanticFloor":
-        """Fit per-channel semantic floor models from training images or precomputed masks."""
+        """Fit per-channel spatial masks and (when images/hists given) 11-way colour histograms."""
         if (images is None) == (target_masks is None):
             raise ValueError("pass exactly one of `images` or `target_masks`")
 
         cells = self.grid_size * self.grid_size
+        hist_targets: np.ndarray | None = None
         if target_masks is None:
             assert images is not None
             n = len(images)
             Y_map = {ch: np.zeros((n, cells), dtype=np.float64) for ch in self.channels}
+            hist_targets = np.zeros((n, len(COLOR_NAMES)), dtype=np.float64)
             for i, im in enumerate(images):
                 fam = all_families(
                     im, squint=self.squint, channels=self.channels, warm_angle=self.warm_angle
@@ -264,6 +277,7 @@ class SemanticFloor:
                     Y_map[ch][i] = to_common(
                         fam[ch][0], grid_size=self.grid_size, strict=self.strict
                     ).ravel()
+                hist_targets[i] = color_histogram(im)
         else:
             Y_map = {
                 ch: np.asarray(target_masks[ch], dtype=np.float64).reshape(
@@ -272,16 +286,66 @@ class SemanticFloor:
                 for ch in self.channels
             }
             n = len(Y_map[self.channels[0]])
+            if target_hists is not None:
+                hist_targets = np.asarray(target_hists, dtype=np.float64)
 
         self.fits_ = {}
         self.mean_masks_ = {}
+        self.hist_fit_ = None
+        self.mean_hist_ = None
         self.n_fit_ = int(n)
         for ch in self.channels:
             X_ch = self._resolve_features(X, ch)
             Y_ch = Y_map[ch]
             self.fits_[ch] = fit_ridge(X_ch, Y_ch, alphas=self.alphas, seed=self.seed)
             self.mean_masks_[ch] = Y_ch.mean(axis=0)
+        if hist_targets is not None:
+            X_h = self._resolve_hist_features(X)
+            self.hist_fit_ = fit_ridge(X_h, hist_targets, alphas=self.alphas, seed=self.seed)
+            self.mean_hist_ = hist_targets.mean(axis=0)
         return self
+
+    def fit_histograms(
+        self,
+        X: np.ndarray | Mapping[str, np.ndarray],
+        images: Sequence[np.ndarray] | None = None,
+        target_hists: np.ndarray | None = None,
+    ) -> "SemanticFloor":
+        """Fit only the label-to-colour-histogram palette floor (no spatial masks required)."""
+        if (images is None) == (target_hists is None):
+            raise ValueError("pass exactly one of `images` or `target_hists`")
+        if target_hists is None:
+            assert images is not None
+            Y_h = np.stack([color_histogram(im) for im in images])
+        else:
+            Y_h = np.asarray(target_hists, dtype=np.float64)
+        X_h = self._resolve_hist_features(X)
+        self.hist_fit_ = fit_ridge(X_h, Y_h, alphas=self.alphas, seed=self.seed)
+        self.mean_hist_ = Y_h.mean(axis=0)
+        if self.n_fit_ == 0:
+            self.n_fit_ = int(len(Y_h))
+        return self
+
+    def predict_histograms(
+        self,
+        X: np.ndarray | Mapping[str, np.ndarray],
+        *,
+        normalize: bool = False,
+    ) -> np.ndarray:
+        """Predict 11-way colour histograms ``(N, 11)`` purely from labels/annotations.
+
+        Keep ``normalize=False`` (default) when passing to :func:`evaluate_histograms`
+        to preserve exact variance calibration; pass ``normalize=True`` to clip
+        negatives and renormalise each row to sum to 1.0 for palette visualisation.
+        """
+        if self.hist_fit_ is None:
+            raise RuntimeError("SemanticFloor histogram model is not fitted; call fit(..., images=...) or fit_histograms(...)")
+        pred = apply_ridge(self.hist_fit_, self._resolve_hist_features(X))
+        if normalize:
+            pred = np.clip(pred, 0.0, None)
+            s = pred.sum(axis=-1, keepdims=True)
+            pred = np.where(s > 1e-12, pred / np.maximum(s, 1e-12), pred)
+        return pred
 
     def predict_continuous(
         self, X: np.ndarray | Mapping[str, np.ndarray]
@@ -331,6 +395,12 @@ class SemanticFloor:
             blob[f"{ch}_alpha"] = np.array([fit["alpha"]], dtype=np.float64)
             blob[f"{ch}_r2"] = np.array([fit["held_out_r2"]], dtype=np.float64)
             blob[f"{ch}_mean_mask"] = np.asarray(self.mean_masks_[ch], dtype=np.float64)
+        if self.hist_fit_ is not None and self.mean_hist_ is not None:
+            for k in ("mu", "sd", "ym", "W", "scale"):
+                blob[f"hist_{k}"] = np.asarray(self.hist_fit_[k], dtype=np.float64)
+            blob["hist_alpha"] = np.array([self.hist_fit_["alpha"]], dtype=np.float64)
+            blob["hist_r2"] = np.array([self.hist_fit_["held_out_r2"]], dtype=np.float64)
+            blob["hist_mean"] = np.asarray(self.mean_hist_, dtype=np.float64)
         parent = os.path.dirname(os.fspath(path))
         if parent:
             os.makedirs(parent, exist_ok=True)
@@ -379,6 +449,17 @@ class SemanticFloor:
                 "held_out_r2": float(z[f"{ch}_r2"][0]),
             }
             obj.mean_masks_[ch] = z[f"{ch}_mean_mask"]
+        if "hist_W" in z:
+            obj.hist_fit_ = {
+                "mu": z["hist_mu"],
+                "sd": z["hist_sd"],
+                "ym": z["hist_ym"],
+                "W": z["hist_W"],
+                "scale": z["hist_scale"],
+                "alpha": float(z["hist_alpha"][0]),
+                "held_out_r2": float(z["hist_r2"][0]),
+            }
+            obj.mean_hist_ = z["hist_mean"]
         return obj
 
 

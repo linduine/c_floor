@@ -775,40 +775,50 @@
         A. <code>SemanticFloor</code> &mdash; annotations only (zero pixels)
       </div>
       <p class="plain" style="margin-bottom:12px; font-size:13.8px;">
-        Predicts a <code>32&times;32</code> binary mask for each colour axis purely from metadata <code>X</code>
-        (class labels, captions, or spatial region annotations — never pixels). In our 7-class DermaMNIST and 9-class
-        PathMNIST tests, single tile-level diagnosis labels gave <code>two_way = 0.51&ndash;0.55</code> because a class
-        name alone cannot locate tissue boundaries inside a crop; when spatial region annotations exist,
-        <code>SemanticFloor</code> captures that spatial prior directly.
+        Predicts colour purely from metadata <code>X</code> (class labels, captions, or spatial region annotations —
+        never pixels) in two complementary ways:
+        <strong>(1) 11-colour palette histograms</strong> (<code>predict_histograms()</code>, scored with
+        <code>evaluate_histograms()</code> as in the NSD study) to test how much of an image's colour mix is
+        predictable from labels alone, and
+        <strong>(2) spatial <code>32&times;32</code> masks</strong> (<code>predict_masks()</code>) when spatial
+        annotations exist. On PathMNIST, tissue-class labels alone predict the <strong>colour palette</strong>
+        strongly (chromatic <em>r</em> = <strong>0.894</strong>) even though a tile-level label cannot locate
+        <strong>where</strong> inside the tile tissue boundaries sit (spatial <code>two_way = 0.51&ndash;0.52</code>).
       </p>
-      <div class="grid-2">
+      <div class="grid-2" style="margin-bottom:12px;">
         <div class="canvas-card" style="text-align:left; padding:13px;">
           <div class="canvas-title" style="margin-bottom:6px; text-align:center;">Input in our medical tests: class label <code>X</code></div>
           <div id="sem-vec-box" style="font-family:var(--mono); font-size:11.6px; line-height:1.58; color:var(--muted);"></div>
-          <div class="canvas-caption" style="margin-top:6px; text-align:center;">Tile-level label only &rarr; <code>two_way = 0.51&ndash;0.55</code></div>
+          <div class="canvas-caption" id="cap-sem-vec" style="margin-top:6px; text-align:center;">Tile-level label only (zero pixels)</div>
         </div>
         <div class="canvas-card" style="text-align:left; padding:13px;">
-          <div class="canvas-title" style="margin-bottom:8px; text-align:center;">Real fitted output on this tile (<code>a*</code> axis, 32&times;32)</div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:start;">
-            <div style="text-align:center;">
-              <canvas id="cv-sem-gt" class="pixelated" width="32" height="32" style="width:128px;max-width:100%;height:auto;aspect-ratio:1/1;"></canvas>
-              <div class="canvas-caption">Ground truth <code>a*</code> mask</div>
-            </div>
-            <div style="text-align:center;">
-              <canvas id="cv-sem-out" class="pixelated" width="32" height="32" style="width:128px;max-width:100%;height:auto;aspect-ratio:1/1;"></canvas>
-              <div class="canvas-caption" id="cap-sem-out">SemanticFloor prediction</div>
-            </div>
-          </div>
-          <div class="canvas-caption" id="cap-sem-iou" style="margin-top:8px; text-align:center;"></div>
+          <div class="canvas-title" style="margin-bottom:6px; text-align:center;">Output 1: 11-colour palette prediction (<code>predict_histograms()</code>)</div>
+          <canvas id="cv-sem-hist" class="hist-canvas" width="380" height="210"></canvas>
+          <div class="canvas-caption" id="cap-sem-hist" style="margin-top:6px; text-align:center;"></div>
         </div>
       </div>
+      <div class="canvas-card" style="text-align:left; padding:13px;">
+        <div class="canvas-title" style="margin-bottom:8px; text-align:center;">Output 2: spatial <code>32&times;32</code> mask on this tile (<code>a*</code> axis, <code>predict_masks()</code>)</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; max-width:340px; margin:0 auto;">
+          <div style="text-align:center;">
+            <canvas id="cv-sem-gt" class="pixelated" width="32" height="32" style="width:128px;max-width:100%;height:auto;aspect-ratio:1/1;"></canvas>
+            <div class="canvas-caption">Ground truth <code>a*</code> mask</div>
+          </div>
+          <div style="text-align:center;">
+            <canvas id="cv-sem-out" class="pixelated" width="32" height="32" style="width:128px;max-width:100%;height:auto;aspect-ratio:1/1;"></canvas>
+            <div class="canvas-caption" id="cap-sem-out">SemanticFloor prediction</div>
+          </div>
+        </div>
+        <div class="canvas-caption" id="cap-sem-iou" style="margin-top:8px; text-align:center;"></div>
+      </div>
       <div style="margin-top:12px; padding:10px 13px; border-radius:8px; background:#f3f4f6; font-size:13.2px; color:#374151; line-height:1.55;">
-        <strong>Contrast with spatial COCO annotations (NSD benchmark, 10,000 train / 1,000 test images, zero pixels):</strong>
-        When <code>X</code> includes 171 COCO thing+stuff presences plus painted object bounding boxes,
-        <code>SemanticFloor</code> jumps well above chance across every axis &mdash;
+        <strong>Contrast with COCO annotations (NSD benchmark, 10,000 train / 1,000 test images, zero pixels):</strong>
+        From 171 COCO categories alone, the <strong>palette floor</strong> reaches variance-weighted chromatic
+        <code>r = 0.511</code> (exceeding MindEye2's <code>0.446</code> by <code>+0.065</code>). When painted object
+        bounding boxes are added, the <strong>spatial floor</strong> jumps well above chance across every axis &mdash;
         <code>L: 0.638</code>, <code>b: 0.619</code>, <code>warm: 0.616</code>, <code>a: 0.595</code>,
-        <code>chroma: 0.582</code> (two-way) &mdash; and even exceeds MindEye2's fMRI reconstructions on mean IoU
-        across all four colour axes in 4/4 participants.
+        <code>chroma: 0.582</code> (two-way) &mdash; and exceeds MindEye2 on mean IoU across all four colour axes in
+        4/4 participants.
       </div>
     </div>
 
@@ -1070,22 +1080,24 @@
 
     <div id="res-panel-derma" style="display:none;">
       <p class="plain">
-        Three real neural models evaluated on <code>150</code> held-out DermaMNIST dermoscopy lesions
-        (<code>128&times;128</code>): pretrained <code>TAESD</code> (zero medical fine-tuning), a trained RGB-MSE
-        autoencoder (<code>DermaConvAE</code>), and a trained grayscale-to-RGB U-Net (<code>Gray2ColorUNet</code>,
-        which never saw test colour). On this vivid pink-red melanoma, <code>Gray2ColorUNet</code> achieves
+        Three real neural models compared directly against <code>c_floor</code>'s two zero-colour baselines on the
+        exact same <code>150</code> held-out DermaMNIST dermoscopy lesions (<code>128&times;128</code>).
+        On this vivid pink-red melanoma, <code>Gray2ColorUNet</code> (never saw test colour) achieves
         <strong>higher grayscale SSIM (0.904 vs. 0.840) and higher RGB SSIM (0.875 vs. 0.820) than TAESD</strong>
-        while painting the lesion dull brown (collapsing green&ndash;red <code>a*</code> split gap from
-        <code>21.1</code> &rarr; <code>8.7</code>):
+        while painting the lesion dull brown (collapsing <code>a*</code> split gap from <code>21.1</code> &rarr;
+        <code>8.7</code>). Adding <code>LuminanceFloor</code> makes the separation even clearer:
+        <code>DermaConvAE</code> (<code>a* 2-way = 0.803</code>) actually falls <strong>below</strong> linear
+        <code>LuminanceFloor</code> (<code>0.873</code>), whereas <code>TAESD</code> (<code>0.983</code>,
+        <code>HueErr = 4.4&deg;</code>) clears both floors decisively:
       </p>
 
-      <div class="train-steps" id="derma-model-cards" style="margin-bottom:16px;"></div>
+      <div class="train-steps" id="derma-model-cards" style="margin-bottom:16px; grid-template-columns:repeat(5, 1fr);"></div>
 
       <div style="overflow-x:auto; margin-bottom:16px;">
         <table class="data-table">
           <thead>
             <tr>
-              <th rowspan="2" style="vertical-align:bottom;">Model (DermaMNIST, n = 150)</th>
+              <th rowspan="2" style="vertical-align:bottom;">Model / Floor (DermaMNIST, n = 150)</th>
               <th colspan="3" style="text-align:center; border-bottom:1px solid var(--border); background:#f3f4f6; color:var(--ink);">Standard Metrics (higher &uarr; = better)</th>
               <th colspan="3" style="text-align:center; border-bottom:1px solid var(--border); background:var(--accent-bg); color:var(--accent);">c_floor Colour Metrics</th>
             </tr>
@@ -1126,7 +1138,7 @@ report = c_floor.evaluate_families(
     <p class="plain" style="margin-bottom:0;">
       <code>c_floor</code> grew out of a 7T fMRI study where I noticed that brain-to-image reconstructions often
       recovered the scene accurately while getting the colours wrong
-      (<a href="https://zenodo.org/records/23973001" target="_blank" rel="noopener">preprint</a>,
+      (<a href="https://zenodo.org/records/23973001" target="_blank" rel="noopener">Selezneva &amp; Goel, 2026 preprint</a>,
       <a href="https://linduine.github.io/nsd-color-methods/" target="_blank" rel="noopener">NSD methods walkthrough</a>).
       I am now exploring whether the same evaluation approach can also be useful in medical imaging, where sharp
       grayscale tissue edges can mislead standard RGB scores even when colour is wrong.
@@ -1140,7 +1152,7 @@ report = c_floor.evaluate_families(
 
 </div>
 
-<script src="walkthrough_data.js?v=5"></script>
+<script src="walkthrough_data.js?v=6"></script>
 <script>
 (function () {
   const DATA = window.CFLOOR_WALKTHROUGH_DATA;
@@ -1499,11 +1511,104 @@ report = c_floor.evaluate_families(
     return { mean, sd };
   }
 
+  const COLOR_SWATCHES = {
+    red: "#dc2626", orange: "#ea580c", yellow: "#eab308", green: "#16a34a",
+    blue: "#2563eb", purple: "#7e22ce", pink: "#ec4899", brown: "#92400e",
+    black: "#111827", white: "#e5e7eb", gray: "#6b7280"
+  };
+
+  function drawSemanticPaletteHist(canvas, tile) {
+    if (!canvas || !tile.sem_hist_gt || !tile.sem_hist_pred) return;
+    const W = 380, H = 210;
+    const ctx = setupHiDPI(canvas, W, H);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+
+    const names = tile.color_names || ["red","orange","yellow","green","blue","purple","pink","brown","black","white","gray"];
+    const gt = tile.sem_hist_gt;
+    const pr = tile.sem_hist_pred;
+    const maxV = Math.max(...gt, ...pr, 0.25) * 1.15;
+
+    const padL = 34, padR = 10, padT = 26, padB = 34;
+    const pW = W - padL - padR, pH = H - padT - padB;
+    const slotW = pW / names.length;
+
+    // Subtle grid lines
+    ctx.strokeStyle = "#f3f4f6"; ctx.lineWidth = 1;
+    [0.25, 0.5, 0.75, 1.0].forEach(f => {
+      const v = maxV * f;
+      const y = padT + (1 - v / maxV) * pH;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    });
+
+    // Y axis labels
+    ctx.fillStyle = "#6b7280"; ctx.font = "9.5px Menlo, monospace"; ctx.textAlign = "right";
+    ctx.fillText(Math.round(maxV * 100) + "%", padL - 4, padT + 4);
+    ctx.fillText(Math.round(maxV * 50) + "%", padL - 4, padT + pH * 0.5 + 3);
+    ctx.fillText("0%", padL - 4, padT + pH + 3);
+
+    // Divider between 8 chromatic bins and 3 achromatic bins
+    const divX = padL + 8 * slotW;
+    ctx.strokeStyle = "#d1d5db"; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(divX, padT); ctx.lineTo(divX, padT + pH); ctx.stroke();
+    ctx.setLineDash([]);
+
+    names.forEach((name, i) => {
+      const x0 = padL + i * slotW + 2;
+      const bw = Math.max((slotW - 6) / 2, 4);
+      const col = COLOR_SWATCHES[name] || "#6b7280";
+
+      // Solid coloured bar = Ground truth tile palette
+      const hGt = (gt[i] / maxV) * pH;
+      ctx.fillStyle = col;
+      ctx.fillRect(x0, padT + pH - hGt, bw, hGt);
+      if (name === "white") {
+        ctx.strokeStyle = "#9ca3af"; ctx.lineWidth = 0.8;
+        ctx.strokeRect(x0, padT + pH - hGt, bw, hGt);
+      }
+
+      // Hatched/outlined bar = SemanticFloor label-only prediction
+      const hPr = (pr[i] / maxV) * pH;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(x0 + bw + 1.5, padT + pH - hPr, bw, hPr);
+      ctx.globalAlpha = 1.0;
+      ctx.strokeStyle = name === "white" ? "#6b7280" : col;
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(x0 + bw + 1.5, padT + pH - hPr, bw, hPr);
+
+      // X label (3-letter abbreviation)
+      ctx.fillStyle = i < 8 ? "#374151" : "#6b7280";
+      ctx.font = "9px Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(name.slice(0, 3), padL + (i + 0.5) * slotW, H - 18);
+    });
+
+    // Chromatic / achromatic footer labels
+    ctx.fillStyle = "#6b7280"; ctx.font = "9px Menlo, monospace"; ctx.textAlign = "center";
+    ctx.fillText("8 chromatic bins", padL + 4 * slotW, H - 5);
+    ctx.fillText("achrom.", padL + 9.5 * slotW, H - 5);
+
+    // Legend top
+    ctx.textAlign = "left"; ctx.font = "bold 10px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillStyle = "#ec4899"; ctx.fillRect(padL, 7, 10, 10);
+    ctx.fillStyle = "#111827"; ctx.fillText("True tile palette", padL + 14, 15);
+    ctx.fillStyle = "rgba(236,72,153,0.35)"; ctx.fillRect(padL + 112, 7, 10, 10);
+    ctx.strokeStyle = "#ec4899"; ctx.lineWidth = 1.2; ctx.strokeRect(padL + 112, 7, 10, 10);
+    ctx.fillStyle = "#111827"; ctx.fillText("SemanticFloor (label only)", padL + 126, 15);
+  }
+
   function drawSemanticReal(tile) {
+    drawSemanticPaletteHist(document.getElementById("cv-sem-hist"), tile);
+    if (tile.sem_hist_r_chrom !== undefined) {
+      document.getElementById("cap-sem-hist").innerHTML =
+        `Held-out test set (n = 150): variance-weighted chromatic <strong>r = ${tile.sem_hist_r_chrom.toFixed(3)}</strong> (all 11 bins: <code>${tile.sem_hist_r_all.toFixed(3)}</code>)`;
+    }
     drawBinaryMask(document.getElementById("cv-sem-gt"), tile.gt_mask_a_32, 32, 32);
     drawBinaryMask(document.getElementById("cv-sem-out"), tile.sem_pred_a_32, 32, 32);
     document.getElementById("cap-sem-out").textContent = "SemanticFloor output";
-    document.getElementById("cap-sem-iou").textContent = `Real fitted SemanticFloor vs. GT on this tile: IoU = ${tile.sem_tile_iou_a.toFixed(3)} (class label only cannot locate tile-specific borders)`;
+    document.getElementById("cap-sem-iou").textContent = `Real fitted SemanticFloor vs. GT on this tile: spatial IoU = ${tile.sem_tile_iou_a.toFixed(3)} (class label predicts palette, not pixel coordinates)`;
   }
 
   function drawBinaryMask(canvas, mask, W, H) {
@@ -1831,35 +1936,74 @@ report = c_floor.evaluate_families(
       const dm = DATA.derma_models;
       const cards = [
         { img: dm.orig_png, title: "Original (melanoma)", sub: `a* gap = ${dm.orig_a_gap.toFixed(1)}`, tag: "Reference", cls: "gray" },
-        { img: dm.models.taesd.png, title: "TAESD (pretrained VAE)", sub: `a* gap = ${dm.models.taesd.tile_a_gap.toFixed(1)}`, tag: `HueErr ${dm.models.taesd.hue_error_deg.toFixed(1)}° · ΔE ${dm.models.taesd.delta_e00.toFixed(2)}`, cls: "green" },
-        { img: dm.models.convae.png, title: "DermaConvAE (RGB MSE)", sub: `a* gap = ${dm.models.convae.tile_a_gap.toFixed(1)}`, tag: `HueErr ${dm.models.convae.hue_error_deg.toFixed(1)}° · a* 2-way ${dm.models.convae.a_two_way.toFixed(3)}`, cls: "red" },
-        { img: dm.models.gray2color.png, title: "Gray2ColorUNet (gray→RGB)", sub: `a* gap = ${dm.models.gray2color.tile_a_gap.toFixed(1)} (brown!)`, tag: `Gray SSIM ${dm.models.gray2color.ssim_gray.toFixed(3)} · HueErr ${dm.models.gray2color.hue_error_deg.toFixed(1)}°`, cls: "red" }
+        { img: dm.models.taesd.png, title: "TAESD (pretrained VAE)", sub: `a* gap = ${dm.models.taesd.tile_a_gap.toFixed(1)}`, tag: `HueErr ${dm.models.taesd.hue_error_deg.toFixed(1)}° · a* ${dm.models.taesd.a_two_way.toFixed(3)}`, cls: "green" },
+        { img: dm.models.convae.png, title: "DermaConvAE (RGB MSE)", sub: `a* gap = ${dm.models.convae.tile_a_gap.toFixed(1)}`, tag: `HueErr ${dm.models.convae.hue_error_deg.toFixed(1)}° · a* ${dm.models.convae.a_two_way.toFixed(3)}`, cls: "red" },
+        { img: dm.models.gray2color.png, title: "Gray2ColorUNet (gray→RGB)", sub: `a* gap = ${dm.models.gray2color.tile_a_gap.toFixed(1)} (brown)`, tag: `RGB SSIM ${dm.models.gray2color.ssim_rgb.toFixed(3)} · Hue ${dm.models.gray2color.hue_error_deg.toFixed(1)}°`, cls: "red" }
       ];
+      if (dm.models.lum_floor) {
+        cards.push({
+          img: dm.models.lum_floor.png,
+          title: "LuminanceFloor (linear L*)",
+          sub: `a* gap = ${dm.models.lum_floor.tile_a_gap.toFixed(1)} (zero colour)`,
+          tag: `RGB SSIM ${dm.models.lum_floor.ssim_rgb.toFixed(3)} · Hue ${dm.models.lum_floor.hue_error_deg.toFixed(1)}°`,
+          cls: "gray"
+        });
+      }
       document.getElementById("derma-model-cards").innerHTML = cards.map(c => `
-        <div class="canvas-card" style="padding:10px;">
+        <div class="canvas-card" style="padding:9px;">
           <img class="tile-img" src="${c.img}" alt="${c.title}">
-          <div class="canvas-title">${c.title}</div>
-          <div class="canvas-caption">${c.sub}</div>
-          <div class="tag ${c.cls}">${c.tag}</div>
+          <div class="canvas-title" style="font-size:12.6px;">${c.title}</div>
+          <div class="canvas-caption" style="font-size:11.6px;">${c.sub}</div>
+          <div class="tag ${c.cls}" style="font-size:10.8px;">${c.tag}</div>
         </div>
       `).join("");
 
       const dRows = [
-        { name: "TAESD (pretrained SD VAE, zero medical tuning)", m: dm.models.taesd, cls: "highlight-good" },
-        { name: "DermaConvAE (trained RGB MSE bottleneck)", m: dm.models.convae, cls: "" },
-        { name: "Gray2ColorUNet (trained gray → RGB, zero test colour)", m: dm.models.gray2color, cls: "highlight-bad" }
+        { section: "Real Neural Models (evaluated on n = 150 held-out lesions)" },
+        { name: "TAESD (pretrained SD VAE — clears both floors)", m: dm.models.taesd, cls: "highlight-good" },
+        { name: "DermaConvAE (trained RGB MSE bottleneck — below LuminanceFloor on a*)", m: dm.models.convae, cls: "" },
+        { name: "Gray2ColorUNet (trained gray → RGB, zero test colour)", m: dm.models.gray2color, cls: "highlight-bad" },
+        { section: "c_floor Baselines (zero test colour access, same n = 150 split)" },
       ];
-      document.getElementById("derma-models-tbody").innerHTML = dRows.map(r => `
-        <tr class="${r.cls}">
-          <td>${r.name}</td>
-          <td class="num"><strong>${r.m.ssim_gray.toFixed(3)}</strong></td>
-          <td class="num">${r.m.ssim_rgb.toFixed(3)}</td>
-          <td class="num">${r.m.psnr_db.toFixed(1)} dB</td>
-          <td class="num">${r.m.delta_e00.toFixed(2)}</td>
-          <td class="num">${r.m.hue_error_deg.toFixed(1)}&deg;</td>
-          <td class="num">${r.m.a_two_way.toFixed(3)}</td>
-        </tr>
-      `).join("");
+      if (dm.models.lum_floor) {
+        dRows.push({ name: "LuminanceFloor (linear grayscale L* structure only)", m: dm.models.lum_floor, cls: "" });
+      }
+      if (dm.models.sem_floor) {
+        dRows.push({
+          name: `SemanticFloor (7 diagnosis labels only — palette chromatic r = ${dm.models.sem_floor.palette_r_chrom.toFixed(3)})`,
+          semOnly: dm.models.sem_floor,
+          cls: ""
+        });
+      }
+      document.getElementById("derma-models-tbody").innerHTML = dRows.map(r => {
+        if (r.section) {
+          return `<tr><td colspan="7" style="background:#f9fafb;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--subtle);padding:7px 11px;">${r.section}</td></tr>`;
+        }
+        if (r.semOnly) {
+          return `
+            <tr class="${r.cls}">
+              <td>${r.name}</td>
+              <td class="num">&mdash;</td>
+              <td class="num">&mdash;</td>
+              <td class="num">&mdash;</td>
+              <td class="num">&mdash;</td>
+              <td class="num">&mdash;</td>
+              <td class="num">${r.semOnly.a_two_way.toFixed(3)}</td>
+            </tr>
+          `;
+        }
+        return `
+          <tr class="${r.cls}">
+            <td>${r.name}</td>
+            <td class="num"><strong>${r.m.ssim_gray.toFixed(3)}</strong></td>
+            <td class="num">${r.m.ssim_rgb.toFixed(3)}</td>
+            <td class="num">${r.m.psnr_db.toFixed(1)} dB</td>
+            <td class="num">${r.m.delta_e00.toFixed(2)}</td>
+            <td class="num">${r.m.hue_error_deg.toFixed(1)}&deg;</td>
+            <td class="num">${r.m.a_two_way.toFixed(3)}</td>
+          </tr>
+        `;
+      }).join("");
     }
   }
 

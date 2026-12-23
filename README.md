@@ -11,7 +11,7 @@
 1. **Coarse CIELAB Family Decomposition:** Reflect-padded Gaussian smoothing (`squint`, default `0.02`) + Otsu splits across five perceptual axes — `L` (shadow/light), `warm` (cool/warm at 75.4°), `b` (blue/yellow), `a` (green/red), and `chroma` (neutral/colourful) — reduced to a configurable `grid_size` (default `32×32`) by exact zero-interpolation block majority voting.
 2. **Blandness-Proof Retrieval (`two_way`):** Pairwise IoU matrices scored via rank-based two-way identification with the Mann–Whitney half-credit tie convention (`beats + 0.5 * tied`), holding any constant prediction strictly at `0.500` (chance).
 3. **Two Confound-Controlled Floors (zero test colour access):**
-   - **`SemanticFloor`:** Cross-validated, variance-calibrated ridge regression from annotations or class labels alone (zero test pixels).
+   - **`SemanticFloor`:** Cross-validated, variance-calibrated ridge regression from annotations or class labels alone (zero test pixels) — predicting both **11-way basic-colour palette histograms** (`predict_histograms()`, `color_histogram()`, `evaluate_histograms()`) and **spatial `grid_size × grid_size` masks** (`predict_masks()`).
    - **`LuminanceFloor`:** Grayscale-to-colour structural baseline predicting coarse CIELAB `(a*, b*)` maps, spatial masks, and split gaps purely from `L*` lightness and Sobel texture energy — measuring how much colour is already predictable from grayscale structure alone.
 4. **Perceptual & Falsification Diagnostics:** CIEDE2000 ($\Delta E_{00}$), symmetric rotation-invariant `hue_error` (fixing the `atan2(0, 0) = 0°` red-vs-grey edge case with a `90°` random-hue penalty), split-strength `gap`, `box_blur` and `retone` controls, parameter-stamped `.npz` caches, and image-level bootstrap CIs.
 

@@ -31,6 +31,25 @@ WARM_ANGLE: float = 75.4
 # Rec. 601 sRGB luma weights.
 LUMA_WEIGHTS: tuple[float, float, float] = (0.299, 0.587, 0.114)
 
+# 11 English basic colour categories (Berlin & Kay), matching the physical
+# histogram target in Selezneva & Goel (2026). First 8 are chromatic; last 3
+# (black, white, gray) are achromatic.
+COLOR_NAMES: tuple[str, ...] = (
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "blue",
+    "purple",
+    "pink",
+    "brown",
+    "black",
+    "white",
+    "gray",
+)
+CHROMATIC_COLS: tuple[int, ...] = tuple(range(8))
+_COLOR_NAME_TO_IDX: dict[str, int] = {name: i for i, name in enumerate(COLOR_NAMES)}
+
 
 def as_float_rgb(rgb: np.ndarray) -> np.ndarray:
     """Normalize an sRGB array in [0, 1] or [0, 255] to float64 in [0, 1]."""
@@ -177,3 +196,56 @@ def hue_error(
     with np.errstate(invalid="ignore", divide="ignore"):
         out = (diff_deg * weight).sum(axis=-1) / total
     return np.where(total > 0, out, np.nan)
+
+
+def color_histogram(image_rgb: np.ndarray) -> np.ndarray:
+    """11-way Berlin & Kay basic-colour distribution summing to 1.0.
+
+    Column order matches :data:`COLOR_NAMES`:
+    ``red, orange, yellow, green, blue, purple, pink, brown, black, white, gray``.
+    Uses the same transparent HSV partition as the NSD physical palette target
+    in Selezneva & Goel (2026). Note that ``black`` (``v < 0.2``) is a
+    luminance threshold rather than a chroma test; pass ``cols=CHROMATIC_COLS``
+    to :func:`evaluate_histograms` when isolating chromatic bins.
+    """
+    a = as_float_rgb(image_rgb)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    mx = np.max(a, axis=-1)
+    mn = np.min(a, axis=-1)
+    diff = mx - mn + 1e-12
+
+    h = np.zeros_like(mx)
+    m_r = mx == r
+    h[m_r] = (60.0 * ((g[m_r] - b[m_r]) / diff[m_r]) + 360.0) % 360.0
+    m_g = mx == g
+    h[m_g] = (60.0 * ((b[m_g] - r[m_g]) / diff[m_g]) + 120.0) % 360.0
+    m_b = mx == b
+    h[m_b] = (60.0 * ((r[m_b] - g[m_b]) / diff[m_b]) + 240.0) % 360.0
+
+    s = np.where(mx == 0.0, 0.0, (mx - mn) / (mx + 1e-12))
+    v = mx
+
+    idx = np.full(h.shape, _COLOR_NAME_TO_IDX["gray"], dtype=np.int8)
+    idx[v < 0.2] = _COLOR_NAME_TO_IDX["black"]
+    achrom = s < 0.15
+    idx[achrom & (v >= 0.2) & (v < 0.75)] = _COLOR_NAME_TO_IDX["gray"]
+    idx[achrom & (v >= 0.75)] = _COLOR_NAME_TO_IDX["white"]
+
+    chrom = (s >= 0.15) & (v >= 0.2)
+    idx[chrom & ((h < 15.0) | (h >= 345.0))] = _COLOR_NAME_TO_IDX["red"]
+    idx[chrom & (h >= 15.0) & (h < 45.0)] = _COLOR_NAME_TO_IDX["orange"]
+    idx[chrom & (h >= 45.0) & (h < 70.0)] = _COLOR_NAME_TO_IDX["yellow"]
+    idx[chrom & (h >= 70.0) & (h < 170.0)] = _COLOR_NAME_TO_IDX["green"]
+    idx[chrom & (h >= 170.0) & (h < 260.0)] = _COLOR_NAME_TO_IDX["blue"]
+    idx[chrom & (h >= 260.0) & (h < 300.0)] = _COLOR_NAME_TO_IDX["purple"]
+    idx[chrom & (h >= 300.0) & (h < 345.0)] = _COLOR_NAME_TO_IDX["pink"]
+
+    # Overrides applied last: dark orange-red -> brown; light desaturated red/magenta -> pink.
+    brown = chrom & (h < 45.0) & (v < 0.6) & (s > 0.3)
+    pink = chrom & (((h < 20.0) | (h >= 330.0)) & (v > 0.8) & (s < 0.5))
+    idx[brown] = _COLOR_NAME_TO_IDX["brown"]
+    idx[pink] = _COLOR_NAME_TO_IDX["pink"]
+
+    counts = np.bincount(idx.ravel(), minlength=len(COLOR_NAMES)).astype(np.float64)
+    total = counts.sum()
+    return counts / total if total > 0 else counts

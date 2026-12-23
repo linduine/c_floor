@@ -344,3 +344,60 @@ def test_luminance_floor_ignores_test_chroma_and_roundtrips(tmp_path):
     assert np.allclose(pred_orig, loaded.predict_lab_grid(test_imgs))
     with pytest.raises(ValueError):
         LuminanceFloor.load(cache_path, expected_grid_size=16)
+
+
+# ---------------------------------------------------------------------------
+# 6. 11-way colour histogram & SemanticFloor palette mode (NSD-style)
+# ---------------------------------------------------------------------------
+
+
+def test_color_histogram_partition_and_semantic_palette_floor(tmp_path):
+    from c_floor import CHROMATIC_COLS, COLOR_NAMES, color_histogram, evaluate_histograms
+
+    # Solid primary / achromatic patches classify cleanly and sum to 1.0.
+    pure_red = np.zeros((16, 16, 3), dtype=np.float64)
+    pure_red[..., 0] = 0.9
+    h_red = color_histogram(pure_red)
+    assert h_red.shape == (11,) and np.isclose(h_red.sum(), 1.0)
+    assert h_red[COLOR_NAMES.index("red")] == pytest.approx(1.0)
+
+    pure_green = np.zeros((16, 16, 3), dtype=np.float64)
+    pure_green[..., 1] = 0.8
+    assert color_histogram(pure_green)[COLOR_NAMES.index("green")] == pytest.approx(1.0)
+
+    pure_black = np.full((16, 16, 3), 0.05, dtype=np.float64)
+    assert color_histogram(pure_black)[COLOR_NAMES.index("black")] == pytest.approx(1.0)
+
+    # Synthetic 3-class dataset where class label strongly determines image palette.
+    rng = np.random.default_rng(7)
+    palette_rgb = [
+        np.array([0.85, 0.25, 0.55]),  # pink/magenta
+        np.array([0.20, 0.72, 0.25]),  # green
+        np.array([0.15, 0.35, 0.85]),  # blue
+    ]
+    n = 36
+    labels = np.arange(n) % 3
+    X = np.eye(3)[labels]
+    imgs = []
+    for y in labels:
+        noise = rng.normal(0.0, 0.03, size=(32, 32, 3))
+        imgs.append(np.clip(palette_rgb[y][None, None, :] + noise, 0.0, 1.0))
+
+    sf = SemanticFloor(channels=["a"], grid_size=8, squint=0.02, seed=0).fit(
+        X[:24], images=imgs[:24]
+    )
+    pred_raw = sf.predict_histograms(X[24:])
+    pred_norm = sf.predict_histograms(X[24:], normalize=True)
+    assert pred_raw.shape == (12, 11)
+    assert np.all(pred_norm >= 0.0) and np.allclose(pred_norm.sum(axis=1), 1.0)
+
+    gt_hists = np.stack([color_histogram(im) for im in imgs[24:]])
+    rep = evaluate_histograms(gt_hists, gt_hists, floor_hists=pred_raw, cols=CHROMATIC_COLS, n_boot=100)
+    assert rep["floor_vw_corr"] > 0.9
+
+    # Save / load preserves histogram weights cleanly.
+    p = tmp_path / "sem_hist.npz"
+    sf.save(p)
+    sf2 = SemanticFloor.load(p, expected_grid_size=8, expected_channels=["a"])
+    assert np.allclose(pred_raw, sf2.predict_histograms(X[24:]))
+

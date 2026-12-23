@@ -2,10 +2,13 @@
 
 from .color import (
     CHANNELS,
+    CHROMATIC_COLS,
+    COLOR_NAMES,
     LUMA_WEIGHTS,
     WARM_ANGLE,
     as_float_rgb,
     channel_image,
+    color_histogram,
     delta_components,
     delta_e,
     fields_from_lab,
@@ -63,6 +66,8 @@ __version__ = "0.2.0"
 __all__ = [
     "__version__",
     "CHANNELS",
+    "CHROMATIC_COLS",
+    "COLOR_NAMES",
     "DEFAULT_ALPHAS",
     "DEFAULT_GRID",
     "DEFAULT_SQUINT",
@@ -81,6 +86,7 @@ __all__ = [
     "centroid",
     "channel_image",
     "clean_histogram",
+    "color_histogram",
     "consistency_check",
     "corr_columns",
     "delta_components",
