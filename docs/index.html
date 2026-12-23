@@ -444,10 +444,11 @@
     <h1>Does your model actually recover colour — or is it just guessing?</h1>
     <p class="lead">
       When an image reconstruction looks colourful, how much of that colour was actually recovered from the input
-      &mdash; versus inferred from labels or grayscale structure? Standard scores like RGB SSIM, PSNR, and Pearson
-      correlation are heavily driven by brightness edges and can rank a zero-colour baseline above a model that
-      preserved true colour. Below is a step-by-step walkthrough of how <code>c_floor</code> separates recovered colour
-      from structural and semantic priors.
+      &mdash; versus inferred from labels or grayscale structure? Even when luminance is matched identically,
+      <strong>RGB SSIM</strong> cannot separate a zero-colour baseline from a real VAE with 2.4&times; better hue
+      accuracy, while <strong>PSNR</strong> and <strong>Pearson correlation</strong> flip on raw outputs whenever edges
+      soften. Below is a step-by-step walkthrough of how <code>c_floor</code> separates recovered colour from structural
+      and semantic priors.
     </p>
     <div class="links-row">
       <a class="pill-link" href="https://github.com/linduine/c_floor" target="_blank" rel="noopener">GitHub Repo</a>
@@ -580,7 +581,7 @@
         </div>
         <div class="train-card">
           <strong>LPIPS &amp; CLIP / AlexNet similarity</strong>
-          ImageNet-trained CNN backbones exhibit strong texture bias (Geirhos et al., 2019), and deep embeddings entangle texture, category, and colour rather than isolating per-image chromatic fidelity.
+          ImageNet-trained CNN backbones exhibit strong texture bias (<a href="https://arxiv.org/abs/1811.12231" target="_blank" rel="noopener">Geirhos et al., 2019</a>), and deep embeddings entangle texture, category, and colour rather than isolating per-image chromatic fidelity.
         </div>
         <div class="train-card">
           <strong>FID / KID</strong>
@@ -720,8 +721,9 @@
       patient still achieves high average IoU.
       <br><br>
       Instead, <code>c_floor</code> computes the pairwise IoU matrix between all predictions and all ground-truth masks
-      in the test set. For each image <code>i</code>, <code>per_image_scores()</code> ranks its matched diagonal IoU
-      <code>S[i, i]</code> against the <code>N &minus; 1</code> unmatched off-diagonal entries in row <code>i</code>
+      in the test set. Here, &ldquo;two-way&rdquo; refers to a pairwise two-alternative comparison (not averaging rows
+      and columns): for each image <code>i</code>, <code>per_image_scores()</code> compares its matched diagonal IoU
+      <code>S[i, i]</code> against each of the <code>N &minus; 1</code> unmatched distractors in row <code>i</code>
       (<code>two_way</code>). Ties receive half-credit (<code>0.5</code>, the Mann&ndash;Whitney convention), which
       holds any constant prediction strictly at <strong>0.500</strong> (chance). Select a model below, or click any row
       in the matrix to inspect its rank calculation.

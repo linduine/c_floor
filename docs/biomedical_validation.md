@@ -59,10 +59,10 @@ Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_lumina
 | **PathMNIST** | `TAESD` (raw) | 0.543 | 0.529 | 3.74 | 4.8° | 0.989 | 0.805 | 0.826 | 0.924 | 0.923 |
 | | `TAESD` (matched true `L*`) | 0.999 | 0.956 | 2.23 | 4.7° | — | — | — | — | — |
 | | `LuminanceFloor` (`L*` only) | 0.999 | 0.957 | 4.66 | 11.1° | 1.000 | 0.663 | 0.838 | 0.883 | 0.913 |
-| | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.011 [−0.028, −0.000] | +0.141 [+0.091, +0.193] | −0.012 [−0.053, +0.030] | +0.040 [+0.004, +0.076] | +0.010 [−0.022, +0.041] |
+| | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.011 [−0.028, −0.000] | +0.141 [+0.091, +0.193] | −0.012 [−0.053, +0.030] | +0.040 [+0.004, +0.076] *(marginal)* | +0.010 [−0.022, +0.041] |
 | | `SemanticFloor` (9 classes) | — | — | — | — | 0.506 | 0.517 | 0.510 | 0.521 | 0.519 |
 
-*(Bootstrap CIs computed with 2,000 image-level resamples comparing `TAESD` masks against `LuminanceFloor` masks extracted through the same `squint = 0.02`, `grid_size = 32` pipeline.)*
+*(Bootstrap CIs use 2,000 image-level resamples comparing `TAESD` masks against `LuminanceFloor` masks extracted through the same `squint = 0.02`, `grid_size = 32` pipeline. Note that PathMNIST `a*` (`+0.040 [+0.004, +0.076]`) is marginal as one of eight unadjusted chromatic comparisons across the two modalities.)*
 
 ### Matched-`L*` and Control Audit (`PathMNIST`, `n = 150`)
 
@@ -78,8 +78,14 @@ To separate edge sharpness from colour fidelity, we compared `TAESD` both unmodi
 | `LuminanceFloor` (`32×32` blurred `L*` + predicted `a*b*`) | 0.435 | 0.436 | 20.7 dB | 0.805 | 6.32 | 11.4° |
 
 Summary of the control audit:
-- Under matched true `L*`, RGB SSIM still ranks `LuminanceFloor` (`0.957`) at or slightly above `TAESD` (`0.956`), despite `TAESD` having less than half the hue error (`4.7°` vs. `11.1°`) and half the $\Delta E_{00}$ (`2.23` vs. `4.66`). Pure grayscale (`0.937`) sits `0.019` below `TAESD (matched L*)`.
-- On raw unmodified outputs, PSNR (`12.5 dB`) and Pearson `r` (`0.221`) flag gross green hue inversion where RGB SSIM (`0.750`) does not, yet all three standard metrics (`RGB SSIM = 0.957`, `PSNR = 27.9 dB`, `Pearson r = 0.973`) rank grayscale-only `LuminanceFloor` above raw `TAESD` (`0.529`, `21.9 dB`, `0.825`).
+- Under matched true `L*`, RGB SSIM still cannot separate `LuminanceFloor` (`0.957`) from `TAESD` (`0.956`), despite `TAESD` having less than half the hue error (`4.7°` vs. `11.1°`) and half the $\Delta E_{00}$ (`2.23` vs. `4.66`). Pure grayscale (`0.937`) sits `0.019` below `TAESD (matched L*)`.
+- Once luminance is matched, PSNR (`31.2` vs. `27.9 dB`) and Pearson `r` (`0.986` vs. `0.973`) do rank `TAESD` correctly; they flip only on raw unmodified outputs (`21.9` vs. `27.9 dB`; `0.825` vs. `0.973`) because `TAESD` softens edges.
 - Replacing `LuminanceFloor`'s full-resolution `L*` with its native `32×32` `L*` grid lowers RGB SSIM from `0.957` to `0.436` with the exact same predicted chroma, showing how strongly edge sharpness drives the score. This matters in virtual staining, where an unstained input already supplies exact grayscale boundaries.
+
+## Limitations
+
+- Each `128×128` benchmark uses a single deterministic `500` train / `150` test split (`seed=0`) of small crops from MedMNIST validation sets.
+- The cross-modality comparison tests one pretrained VAE (`TAESD`) plus two compact trained baselines on DermaMNIST, rather than clinical domain-specific virtual-staining models.
+- The 95% bootstrap intervals resample test images (`n_boot = 2000`), reflecting test-set sampling variance rather than split choice or training-seed variance.
 
 ![Combined DermaMNIST and PathMNIST showcase](assets/biomedical_cfloor_showcase.png)
