@@ -423,3 +423,63 @@ def test_top1_and_two_way_on_tied_similarity_matrices():
     assert np.allclose(pi["top1"], [0.5, 1.0, 0.0])
 
 
+# ---------------------------------------------------------------------------
+# 7. v0.3 upgrades: dual-form 5-fold ridge, R² calibration guard, min_gap
+# ---------------------------------------------------------------------------
+
+
+def test_dual_and_primal_ridge_match_and_guard_low_r2():
+    from c_floor import apply_ridge, fit_ridge
+    from c_floor.floor import _fit_ridge_all_alphas
+
+    rng = np.random.default_rng(42)
+    # High-dimensional p > n exactness check against direct primal solve
+    n, p, m = 30, 80, 4
+    X = rng.standard_normal((n, p))
+    Y = rng.standard_normal((n, m))
+    alpha = 10.0
+    W_dual = _fit_ridge_all_alphas(X, Y, [alpha])[alpha]
+    W_primal = np.linalg.solve(X.T @ X + alpha * np.eye(p), X.T @ Y)
+    assert np.allclose(W_dual, W_primal, atol=1e-10)
+
+    # Pure-noise target -> out-of-fold R² <= 0 -> calibration guard keeps scale == 1.0
+    fit_noise = fit_ridge(X, Y, cv=5, calibrate_variance=True, seed=0)
+    assert fit_noise["held_out_r2"] < 0.05
+    assert fit_noise["variance_calibrated"] is False
+    assert np.allclose(fit_noise["scale"], 1.0)
+
+    # Strong linear signal (well-posed n > p) -> out-of-fold R² high -> calibration activates cleanly
+    X_sig = rng.standard_normal((40, 6))
+    W_true = rng.standard_normal((6, m))
+    Y_sig = X_sig @ W_true + 0.1 * rng.standard_normal((40, m))
+    fit_sig = fit_ridge(X_sig, Y_sig, cv=5, calibrate_variance=True, seed=0)
+    assert fit_sig["held_out_r2"] > 0.9
+    assert fit_sig["variance_calibrated"] is True
+    pred = apply_ridge(fit_sig, X_sig)
+    assert pred.shape == Y_sig.shape
+
+
+def test_evaluate_families_min_gap_excludes_flat_images():
+    imgs = _synthetic_images(8, size=64, seed=3)
+    # Replace the first 3 images with completely flat neutral grey (zero chroma gap)
+    flat_grey = np.full((64, 64, 3), 0.5, dtype=np.float64)
+    mixed = [flat_grey, flat_grey, flat_grey] + imgs[3:]
+
+    rep = evaluate_families(
+        mixed,
+        mixed,
+        channels=["a", "L"],
+        grid_size=16,
+        min_gap={"a": 5.0},
+        n_boot=100,
+        seed=0,
+    )
+    assert rep["channels"]["a"]["n_excluded_low_gap"] == 3
+    assert rep["channels"]["a"]["n_evaluated"] == 5
+    assert rep["channels"]["a"]["model"]["two_way"] == pytest.approx(1.0)
+    assert "gt_gap_p10" in rep["channels"]["a"]
+    # L had no min_gap entry in the dict, so all 8 images stay evaluated
+    assert rep["channels"]["L"]["n_evaluated"] == 8
+
+
+

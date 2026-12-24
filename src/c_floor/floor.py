@@ -39,14 +39,65 @@ from .families import (
 DEFAULT_ALPHAS: tuple[float, ...] = (1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7)
 
 
+def _fit_ridge_all_alphas(
+    Xz: np.ndarray, Yc: np.ndarray, alphas: Sequence[float]
+) -> dict[float, np.ndarray]:
+    """Exact closed-form ridge across multiple alphas via eigendecomposition.
+
+    Uses the primal ``(p x p)`` eigendecomposition when ``p <= n`` and the
+    exact dual ``(n x n)`` Gram eigendecomposition when ``p > n`` (Woodbury /
+    push-through identity), giving identical weights to machine precision while
+    remaining fast in the high-dimensional ``p > n`` regime.
+    """
+    n, p = Xz.shape
+    out: dict[float, np.ndarray] = {}
+    if p <= n:
+        A = Xz.T @ Xz
+        B = Xz.T @ Yc
+        evals, evecs = np.linalg.eigh(A)
+        evals = np.maximum(evals, 0.0)
+        VtB = evecs.T @ B
+        for alpha in alphas:
+            a = float(alpha)
+            out[a] = evecs @ (VtB / (evals + a)[:, None])
+    else:
+        K = Xz @ Xz.T
+        evals, evecs = np.linalg.eigh(K)
+        evals = np.maximum(evals, 0.0)
+        UtY = evecs.T @ Yc
+        XtU = Xz.T @ evecs
+        for alpha in alphas:
+            a = float(alpha)
+            out[a] = XtU @ (UtY / (evals + a)[:, None])
+    return out
+
+
 def fit_ridge(
     X: np.ndarray,
     Y: np.ndarray,
     alphas: Sequence[float] = DEFAULT_ALPHAS,
+    *,
+    cv: int = 5,
     val_fraction: float = 0.2,
+    calibrate_variance: bool = True,
+    min_r2_for_calibration: float = 0.05,
     seed: int = 0,
 ) -> dict[str, Any]:
-    """Multi-output standardised ridge with held-out alpha choice & variance calibration."""
+    """Multi-output standardised ridge with K-fold CV alpha choice & guarded variance calibration.
+
+    Parameters
+    ----------
+    cv:
+        Number of cross-validation folds (default ``5``). Pass ``cv=1`` to use a
+        single ``val_fraction`` holdout split instead. Feature standardisation
+        and target centering are computed strictly inside each training fold.
+    calibrate_variance:
+        If ``True`` (default), rescales fit-set predictions to match ``std(Y)``
+        whenever out-of-fold variance-weighted ``R^2 >= min_r2_for_calibration``.
+        When out-of-fold ``R^2`` is below that threshold (or when
+        ``calibrate_variance=False``), ``scale`` stays ``1.0`` so low-signal
+        predictions are not amplified.
+    """
     X = np.asarray(X, dtype=np.float64)
     Y = np.asarray(Y, dtype=np.float64)
     if X.ndim != 2 or Y.ndim != 2 or len(X) != len(Y):
@@ -54,45 +105,70 @@ def fit_ridge(
     n = len(X)
     if n < 5:
         raise ValueError(f"need at least 5 samples to fit held-out ridge, got {n}")
+    if cv < 1:
+        raise ValueError(f"cv must be >= 1, got {cv}")
 
+    alpha_list = [float(a) for a in alphas]
     rng = np.random.default_rng(seed)
     perm = rng.permutation(n)
-    cut = max(1, min(n - 1, int(round(n * (1.0 - val_fraction)))))
-    tr, va = perm[:cut], perm[cut:]
 
+    if cv == 1:
+        cut = max(1, min(n - 1, int(round(n * (1.0 - val_fraction)))))
+        folds = [(perm[:cut], perm[cut:])]
+    else:
+        k = min(int(cv), n)
+        splits = np.array_split(perm, k)
+        folds = [
+            (np.concatenate([splits[j] for j in range(k) if j != i]), splits[i])
+            for i in range(k)
+        ]
+
+    ss_by_alpha = {a: 0.0 for a in alpha_list}
+    tot_eval = 0.0
+    for tr, va in folds:
+        mu_f = X[tr].mean(axis=0)
+        sd_f = X[tr].std(axis=0)
+        sd_f = np.where(sd_f > 1e-9, sd_f, 1.0)
+        Xz_tr = (X[tr] - mu_f) / sd_f
+        Xz_va = (X[va] - mu_f) / sd_f
+        ym_f = Y[tr].mean(axis=0)
+        Yc_tr = Y[tr] - ym_f
+
+        W_map = _fit_ridge_all_alphas(Xz_tr, Yc_tr, alpha_list)
+        Y_va = Y[va]
+        tot_eval += float(((Y_va - Y_va.mean(axis=0)) ** 2).sum())
+        for a in alpha_list:
+            pred_va = Xz_va @ W_map[a] + ym_f
+            ss_by_alpha[a] += float(((Y_va - pred_va) ** 2).sum())
+
+    tot_eval = max(tot_eval, 1e-12)
+    best_r2 = -np.inf
+    best_a = alpha_list[0]
+    for a in alpha_list:
+        r2 = 1.0 - ss_by_alpha[a] / tot_eval
+        if r2 > best_r2:
+            best_r2 = r2
+            best_a = a
+
+    # Refit on all n training samples with best_a
     mu = X.mean(axis=0)
     sd = X.std(axis=0)
     sd = np.where(sd > 1e-9, sd, 1.0)
     Xz = (X - mu) / sd
     ym = Y.mean(axis=0)
     Yc = Y - ym
+    W = _fit_ridge_all_alphas(Xz, Yc, [best_a])[best_a]
 
-    A_tr = Xz[tr].T @ Xz[tr]
-    B_tr = Xz[tr].T @ Yc[tr]
-    eye = np.eye(A_tr.shape[0], dtype=np.float64)
+    # Guarded fit-set variance calibration: only rescale when out-of-fold R^2 clears threshold
+    do_cal = bool(calibrate_variance and best_r2 >= float(min_r2_for_calibration))
+    if do_cal:
+        p = Xz @ W
+        p_std = p.std(axis=0)
+        scale = Y.std(axis=0) / np.maximum(p_std, 1e-9)
+        scale = np.where(p_std > 1e-9, scale, 0.0)
+    else:
+        scale = np.ones(Y.shape[1], dtype=np.float64)
 
-    best_r2 = -np.inf
-    best_a = float(alphas[0])
-    tot_va = float(((Yc[va] - Yc[va].mean(axis=0)) ** 2).sum())
-    tot_va = max(tot_va, 1e-12)
-    for alpha in alphas:
-        W_try = np.linalg.solve(A_tr + float(alpha) * eye, B_tr)
-        pred_va = Xz[va] @ W_try
-        ss_va = float(((Yc[va] - pred_va) ** 2).sum())
-        r2 = 1.0 - ss_va / tot_va
-        if r2 > best_r2:
-            best_r2 = r2
-            best_a = float(alpha)
-
-    A = Xz.T @ Xz
-    B = Xz.T @ Yc
-    W = np.linalg.solve(A + best_a * eye, B)
-
-    # Fit-set variance calibration so ridge shrinkage does not handicap the floor.
-    p = Xz @ W
-    p_std = p.std(axis=0)
-    scale = Y.std(axis=0) / np.maximum(p_std, 1e-9)
-    scale = np.where(p_std > 1e-9, scale, 0.0)
     return {
         "mu": mu,
         "sd": sd,
@@ -100,7 +176,9 @@ def fit_ridge(
         "W": W,
         "scale": scale,
         "alpha": best_a,
-        "held_out_r2": best_r2,
+        "held_out_r2": float(best_r2),
+        "cv": int(cv),
+        "variance_calibrated": do_cal,
     }
 
 
@@ -218,6 +296,8 @@ class SemanticFloor:
         grid_size: int = DEFAULT_GRID,
         warm_angle: float = WARM_ANGLE,
         alphas: Sequence[float] = DEFAULT_ALPHAS,
+        cv: int = 5,
+        calibrate_variance: bool = True,
         strict: bool = True,
         seed: int = 0,
     ) -> None:
@@ -229,6 +309,8 @@ class SemanticFloor:
         self.grid_size = int(grid_size)
         self.warm_angle = float(warm_angle)
         self.alphas = tuple(float(a) for a in alphas)
+        self.cv = int(cv)
+        self.calibrate_variance = bool(calibrate_variance)
         self.strict = bool(strict)
         self.seed = int(seed)
         self.fits_: dict[str, dict[str, Any]] = {}
@@ -297,11 +379,25 @@ class SemanticFloor:
         for ch in self.channels:
             X_ch = self._resolve_features(X, ch)
             Y_ch = Y_map[ch]
-            self.fits_[ch] = fit_ridge(X_ch, Y_ch, alphas=self.alphas, seed=self.seed)
+            self.fits_[ch] = fit_ridge(
+                X_ch,
+                Y_ch,
+                alphas=self.alphas,
+                cv=self.cv,
+                calibrate_variance=self.calibrate_variance,
+                seed=self.seed,
+            )
             self.mean_masks_[ch] = Y_ch.mean(axis=0)
         if hist_targets is not None:
             X_h = self._resolve_hist_features(X)
-            self.hist_fit_ = fit_ridge(X_h, hist_targets, alphas=self.alphas, seed=self.seed)
+            self.hist_fit_ = fit_ridge(
+                X_h,
+                hist_targets,
+                alphas=self.alphas,
+                cv=self.cv,
+                calibrate_variance=self.calibrate_variance,
+                seed=self.seed,
+            )
             self.mean_hist_ = hist_targets.mean(axis=0)
         return self
 
@@ -320,7 +416,14 @@ class SemanticFloor:
         else:
             Y_h = np.asarray(target_hists, dtype=np.float64)
         X_h = self._resolve_hist_features(X)
-        self.hist_fit_ = fit_ridge(X_h, Y_h, alphas=self.alphas, seed=self.seed)
+        self.hist_fit_ = fit_ridge(
+            X_h,
+            Y_h,
+            alphas=self.alphas,
+            cv=self.cv,
+            calibrate_variance=self.calibrate_variance,
+            seed=self.seed,
+        )
         self.mean_hist_ = Y_h.mean(axis=0)
         if self.n_fit_ == 0:
             self.n_fit_ = int(len(Y_h))
@@ -540,6 +643,8 @@ class LuminanceFloor:
         warm_angle: float = WARM_ANGLE,
         hist_bins: int = 11,
         alphas: Sequence[float] = DEFAULT_ALPHAS,
+        cv: int = 5,
+        calibrate_variance: bool = True,
         strict: bool = True,
         seed: int = 0,
     ) -> None:
@@ -548,6 +653,8 @@ class LuminanceFloor:
         self.warm_angle = float(warm_angle)
         self.hist_bins = int(hist_bins)
         self.alphas = tuple(float(a) for a in alphas)
+        self.cv = int(cv)
+        self.calibrate_variance = bool(calibrate_variance)
         self.strict = bool(strict)
         self.seed = int(seed)
         self.fit_a_: dict[str, Any] = {}
@@ -599,8 +706,12 @@ class LuminanceFloor:
             Ya[i] = _pool_2d(ab, self.grid_size, strict=self.strict).ravel()
             Yb[i] = _pool_2d(bb, self.grid_size, strict=self.strict).ravel()
 
-        self.fit_a_ = fit_ridge(X, Ya, alphas=self.alphas, seed=self.seed)
-        self.fit_b_ = fit_ridge(X, Yb, alphas=self.alphas, seed=self.seed)
+        self.fit_a_ = fit_ridge(
+            X, Ya, alphas=self.alphas, cv=self.cv, calibrate_variance=self.calibrate_variance, seed=self.seed
+        )
+        self.fit_b_ = fit_ridge(
+            X, Yb, alphas=self.alphas, cv=self.cv, calibrate_variance=self.calibrate_variance, seed=self.seed
+        )
         self.n_fit_ = int(n)
         self.has_extra_ = extra_features is not None
         return self

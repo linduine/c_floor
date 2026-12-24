@@ -82,10 +82,20 @@ Summary of the control audit:
 - Once luminance is matched, PSNR (`31.2` vs. `27.9 dB`) and Pearson `r` (`0.986` vs. `0.973`) do rank `TAESD` correctly; they flip only on raw unmodified outputs (`21.9` vs. `27.9 dB`; `0.825` vs. `0.973`) because `TAESD` softens edges.
 - Replacing `LuminanceFloor`'s full-resolution `L*` with its native `32×32` `L*` grid lowers RGB SSIM from `0.957` to `0.436` with the exact same predicted chroma, showing how strongly edge sharpness drives the score. This matters in virtual staining, where an unstained input already supplies exact grayscale boundaries.
 
+## Experiment 4 — `v0.3.0` Multi-Split Stability, `warm_angle` Ablation, and `min_gap` Sensitivity
+
+1. **PathMNIST `warm_angle` ablation (`seed=0`, `n = 150`):**
+   In PathMNIST's CIELAB `a*–b*` plane, `89.2%` of pixel chromatic variance lies along `PC1 = 144.0°` (mean pink/purple stain concentration vs. white background, strongly coupled to grayscale `L*`), while orthogonal `PC2 = 54.0°` isolates warmer eosin vs. cooler haematoxylin hue shifts. Sweeping `warm_angle` across `0°–165°` shows `TAESD − LuminanceFloor` peaks right near `PC2` (`60°`: **`+0.313 [+0.257, +0.370]`**, `TAESD = 0.899` vs. `Floor = 0.585`, median GT `gap = 3.33`), whereas `a* (0°)` (`+0.040`) and `b* (90°)` (`−0.012`) align more closely with luminance-coupled stain density.
+
+2. **5-split multi-seed benchmark (`5` independent `500/150` splits, `v0.3.0` 5-fold dual-form ridge):**
+   - `LuminanceFloor` fit time dropped to **`5.5 ± 0.7 s`** on CPU via dual `n × n` Gram eigendecomposition (`p = 2,061 > n = 500`).
+   - **PathMNIST (`5` splits):** Matched-`L*` RGB SSIM `0.955 ± 0.004` (`Floor`) vs `0.954 ± 0.003` (`TAESD`); $\Delta E_{00}$ `4.90 ± 0.27` vs `2.29 ± 0.04`; `HueErr` `11.9° ± 1.3°` vs `5.1° ± 0.4°`; `TAESD − Floor` `two_way`: `a* = +0.033 ± 0.012`, `b* = −0.020 ± 0.010`, `warm = +0.042 ± 0.046` (`+0.070 ± 0.050` with `min_gap = 3.0`), `chroma = +0.005 ± 0.012`.
+   - **DermaMNIST (`5` splits):** Matched-`L*` RGB SSIM `0.945 ± 0.002` (`Floor`) vs `0.957 ± 0.001` (`TAESD`); $\Delta E_{00}$ `7.38 ± 0.45` vs `1.76 ± 0.05`; `HueErr` `21.2° ± 2.2°` vs `4.6° ± 0.4°`; `TAESD − Floor` `two_way`: `a* = +0.111 ± 0.006`, `b* = +0.127 ± 0.012`, `warm = +0.100 ± 0.010` (`+0.098 ± 0.009` with `min_gap = 3.0`), `chroma = +0.110 ± 0.016`.
+
 ## Limitations
 
-- Each `128×128` benchmark uses a single deterministic `500` train / `150` test split (`seed=0`) of small crops from MedMNIST validation sets.
-- The cross-modality comparison tests one pretrained VAE (`TAESD`) plus two compact trained baselines on DermaMNIST, rather than clinical domain-specific virtual-staining models.
-- The 95% bootstrap intervals resample test images (`n_boot = 2000`), reflecting test-set sampling variance rather than split choice or training-seed variance.
+- Benchmarks currently test `128×128` MedMNIST crops with one pretrained VAE (`TAESD`, plus two compact trained baselines on DermaMNIST) rather than clinical virtual-staining models or large-scale natural-image generative models.
+- Both built-in floors use linear ridge regression; a nonlinear structural floor (e.g., GBR or U-Net on grayscale features) would set an even stronger bar.
+- Per-split 95% bootstrap intervals (`n_boot = 2000`) capture test-image sampling variance, while Experiment 4 reports split-to-split standard deviation across 5 independent splits.
 
 ![Combined DermaMNIST and PathMNIST showcase](assets/biomedical_cfloor_showcase.png)

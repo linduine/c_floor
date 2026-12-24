@@ -63,6 +63,7 @@ def evaluate_families(
     channels: Sequence[str] | None = None,
     grid_size: int = DEFAULT_GRID,
     warm_angle: float = WARM_ANGLE,
+    min_gap: float | Mapping[str, float] | None = None,
     strict: bool = True,
     n_boot: int = 2000,
     seed: int = 0,
@@ -73,6 +74,10 @@ def evaluate_families(
     ``mismatched`` -> ``mean_mask`` (optional blandness check) -> ``floor``
     (optional semantic floor) -> ``model``, with image-level bootstrap CIs on
     ``model - floor`` for both matched IoU and rank-based two-way identification.
+
+    Pass ``min_gap`` (a scalar threshold or per-channel dict) to exclude images
+    whose ground-truth Otsu split ``gap`` is below the threshold on that channel
+    (useful on unimodal or low-saturation tiles where Otsu forces a noisy split).
     """
     if len(gt_images) != len(pred_images):
         raise ValueError(
@@ -100,10 +105,26 @@ def evaluate_families(
 
     per_channel: dict[str, dict[str, Any]] = {}
     for ch in ch_list:
-        S_model = iou_matrix(pred["masks"][ch], gt["masks"][ch])
+        gt_gaps = gt["gaps"][ch]
+        if min_gap is None:
+            keep = np.ones(n, dtype=bool)
+        elif isinstance(min_gap, Mapping):
+            keep = gt_gaps >= float(min_gap[ch]) if ch in min_gap else np.ones(n, dtype=bool)
+        else:
+            keep = gt_gaps >= float(min_gap)
+
+        n_keep = int(keep.sum())
+        if n_keep < 2:
+            raise ValueError(
+                f"channel {ch!r}: only {n_keep} of {n} images pass min_gap={min_gap!r} (need >= 2)"
+            )
+
+        gt_m = gt["masks"][ch][keep]
+        pr_m = pred["masks"][ch][keep]
+        S_model = iou_matrix(pr_m, gt_m)
         pi_model = per_image_scores(S_model)
-        shift = np.hypot(*(pred["centroids"][ch] - gt["centroids"][ch]).T)
-        degen_gt = int(((gt["fractions"][ch] < 0.01) | (gt["fractions"][ch] > 0.99)).sum())
+        shift = np.hypot(*(pred["centroids"][ch][keep] - gt["centroids"][ch][keep]).T)
+        degen_gt = int(((gt["fractions"][ch][keep] < 0.01) | (gt["fractions"][ch][keep] > 0.99)).sum())
 
         ch_res: dict[str, Any] = {
             "model": {
@@ -115,31 +136,35 @@ def evaluate_families(
                 "top1": float(pi_model["top1"].mean()),
                 "centroid_shift_median": float(np.median(shift)),
             },
-            "gt_gap_median": float(np.median(gt["gaps"][ch])),
+            "n_evaluated": n_keep,
+            "n_excluded_low_gap": int(n - n_keep),
+            "gt_gap_median": float(np.median(gt_gaps)),
+            "gt_gap_p10": float(np.percentile(gt_gaps, 10)),
             "gt_degenerate_count": degen_gt,
             "per_image": {
                 "model_matched": pi_model["matched"],
                 "model_mismatch": pi_model["mismatch"],
                 "model_two_way": pi_model["two_way"],
                 "centroid_shift": shift,
+                "gt_gap": gt_gaps[keep],
             },
         }
         if ch == "L":
-            ch_res["gt_flat_lit_count"] = int((gt["gaps"][ch] < 15.0).sum())
+            ch_res["gt_flat_lit_count"] = int((gt_gaps < 15.0).sum())
 
         if mean_masks is not None and ch in mean_masks:
             mm = np.asarray(mean_masks[ch])
             mm_bin = mm.astype(bool) if mm.dtype == bool else otsu_mask(mm)
-            const_batch = np.tile(mm_bin.ravel(), (n, 1))
-            pi_mean = per_image_scores(iou_matrix(const_batch, gt["masks"][ch]))
+            const_batch = np.tile(mm_bin.ravel(), (n_keep, 1))
+            pi_mean = per_image_scores(iou_matrix(const_batch, gt_m))
             ch_res["mean_mask"] = {
                 "matched_iou_mean": float(pi_mean["matched"].mean()),
                 "two_way": float(pi_mean["two_way"].mean()),
             }
 
         if floor_masks is not None and ch in floor_masks:
-            fm = np.asarray(floor_masks[ch], dtype=bool).reshape(n, -1)
-            pi_floor = per_image_scores(iou_matrix(fm, gt["masks"][ch]))
+            fm = np.asarray(floor_masks[ch], dtype=bool).reshape(n, -1)[keep]
+            pi_floor = per_image_scores(iou_matrix(fm, gt_m))
             ch_res["floor"] = {
                 "matched_iou_mean": float(pi_floor["matched"].mean()),
                 "matched_iou_median": float(np.median(pi_floor["matched"])),
