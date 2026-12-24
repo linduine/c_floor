@@ -899,16 +899,16 @@
     </p>
     <div class="train-steps">
       <div class="train-card">
-        <div class="train-num">1. Internal validation split</div>
-        Split the training set 80% / 20% and standardise input features using training statistics only; test images are not used during fitting.
+        <div class="train-num">1. Internal cross-validation</div>
+        Run 5-fold cross-validation inside the training set (five rotated 80% / 20% splits), standardising input features inside each fold; test images are not used during fitting.
       </div>
       <div class="train-card">
         <div class="train-num">2. Regularisation selection</div>
-        Solve closed-form ridge across candidate penalties <code>&alpha; &isin; {10<sup>0</sup>, &hellip;, 10<sup>7</sup>}</code>, keeping the <code>&alpha;</code> with highest held-out <em>R</em>&sup2; on the 20% split.
+        Solve closed-form ridge across candidate penalties <code>&alpha; &isin; {10<sup>0</sup>, &hellip;, 10<sup>7</sup>}</code>, keeping the <code>&alpha;</code> with highest out-of-fold <em>R</em>&sup2; and refitting on the full training set.
       </div>
       <div class="train-card">
         <div class="train-num">3. Fit-set variance calibration</div>
-        Ridge regularisation shrinks predictions toward the mean, which reduces contrast. Each output cell is rescaled by <code>std(true) / std(pred)</code> measured on the training set.
+        Ridge regularisation shrinks predictions toward the mean, which reduces contrast. Each predictable cell (out-of-fold <em>R</em>&sup2; &ge; 0.05) is rescaled by <code>std(true) / std(pred)</code> on the training set; lower-<em>R</em>&sup2; cells stay unscaled.
       </div>
       <div class="train-card">
         <div class="train-num">4. Held-out test prediction</div>
@@ -920,7 +920,7 @@
       <div class="canvas-card">
         <canvas id="cv-ridge-alpha" class="hist-canvas" width="380" height="210"></canvas>
         <div class="canvas-title">Step 2 in practice: held-out R&sup2; vs. &alpha; (PathMNIST)</div>
-        <div class="canvas-caption" id="cap-ridge-alpha">Selects interior &alpha; on the 20% validation split</div>
+        <div class="canvas-caption" id="cap-ridge-alpha">Example 20% validation fold selecting interior &alpha;</div>
       </div>
       <div class="canvas-card">
         <canvas id="cv-ridge-cal" class="hist-canvas" width="380" height="210"></canvas>
@@ -2162,7 +2162,7 @@ plot_family_comparison(
     ctx1.font = "bold 10.5px Menlo, monospace"; ctx1.textAlign = "left";
     ctx1.fillStyle = "#dc2626"; ctx1.fillText(`a* (peak R²=${Math.max(...rv.r2_a).toFixed(3)} at 1e${rv.best_log10_a})`, padL + 4, 13);
     ctx1.fillStyle = "#2563eb"; ctx1.fillText(`b* (peak ${Math.max(...rv.r2_b).toFixed(3)})`, padL + 195, 13);
-    document.getElementById("cap-ridge-alpha").innerHTML = `20% validation split picks interior &alpha; = 10<sup>${rv.best_log10_a}</sup> (a*) and 10<sup>${rv.best_log10_b}</sup> (b*)`;
+    document.getElementById("cap-ridge-alpha").innerHTML = `Example 20% validation fold picks interior &alpha; = 10<sup>${rv.best_log10_a}</sup> (a*) and 10<sup>${rv.best_log10_b}</sup> (b*)`;
 
     // Plot 2: Variance calibration (True vs Raw Ridge vs Calibrated a* distributions)
     const c2 = document.getElementById("cv-ridge-cal");
