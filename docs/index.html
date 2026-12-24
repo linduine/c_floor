@@ -482,6 +482,17 @@
         <div class="road-desc">Catch greyed-out or wrong-hue outputs with &Delta;E and HueErr.</div>
       </a>
     </div>
+
+    <div class="grid-2" style="margin-top:16px; gap:10px;">
+      <div class="train-card">
+        <div class="train-num">Part 1 &middot; Direct colour fidelity</div>
+        Steps 1&ndash;3 and Step 5 measure colour placement (<code>two_way</code>), perceptual distance (<code>&Delta;E<sub>00</sub></code>), and grey-safe hue error (<code>hue_error</code>) directly on any model output.
+      </div>
+      <div class="train-card">
+        <div class="train-num">Part 2 &middot; Zero-colour predictability floors</div>
+        Step 4 fits linear ridge baselines from labels (<code>SemanticFloor</code>) or grayscale (<code>LuminanceFloor</code>) — acting as a <strong>confound control</strong> in fMRI/reconstruction and a <strong>minimal linear baseline</strong> in virtual staining/colourisation.
+      </div>
+    </div>
   </header>
 
   <!-- MOTIVATION -->

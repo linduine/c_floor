@@ -57,6 +57,23 @@ For local development with plots and tests: `git clone https://github.com/lindui
 
 ---
 
+## Two Parts of `c_floor`
+
+`c_floor` separates two distinct questions that are often mixed together in image evaluation:
+
+1. **Direct colour fidelity** — how closely a model reproduces colour values and placement, via perceptual distance (`delta_e` / $\Delta E_{00}$), grey-safe hue angle (`hue_error`), coarse spatial layout (`evaluate_families` / `two_way` on `L`, `warm`, `b`, `a`, `chroma`), and side-by-side visual inspection (`plot_family_comparison`).
+2. **Colour predictability (the floors)** — how much colour a simple linear ridge model can guess *without seeing test colour*: `SemanticFloor` from labels or captions alone (zero pixels), and `LuminanceFloor` from grayscale structure alone.
+
+Different domains use different pieces:
+
+| Domain | What the model sees at test time | Role of `c_floor` |
+| :--- | :--- | :--- |
+| **Brain / fMRI decoding** | Neural activity (no image) | `SemanticFloor` and `LuminanceFloor` act as **confound controls** — checking whether a decoder recovers colour beyond object category or scene brightness. |
+| **Reconstruction & generative models** *(VAEs, diffusion, image-to-image)* | Full colour input or prompt | Direct colour fidelity ($\Delta E_{00}$, `hue_error`, `two_way`) paired with floors as a **predictability check** — distinguishing colour that can be guessed from shape/category from independent colour fidelity. |
+| **Virtual staining & colourisation** *(grayscale → colour)* | Grayscale / unstained pixels only | Direct colour fidelity plus `LuminanceFloor` as a **minimal linear baseline** — testing whether a neural model beats 5-second linear ridge regression on grayscale patches, beyond preserving sharp edges that inflate RGB SSIM. |
+
+---
+
 ## Biomedical Benchmarks (`DermaMNIST` & `PathMNIST`, `n = 150` each)
 
 ### 1. Matched-`L*` and raw comparison (`PathMNIST` H&E, `128×128`, `n = 150`)
