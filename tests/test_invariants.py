@@ -482,4 +482,21 @@ def test_evaluate_families_min_gap_excludes_flat_images():
     assert rep["channels"]["L"]["n_evaluated"] == 8
 
 
+def test_luminance_floor_paired_unstained_target_images():
+    imgs = _synthetic_images(20, size=64, seed=5)
+    # Build 2-D single-channel grayscale inputs paired with RGB stained targets
+    unstained_2d = [
+        (0.299 * im[..., 0] + 0.587 * im[..., 1] + 0.114 * im[..., 2])
+        for im in imgs
+    ]
+    lf = LuminanceFloor(grid_size=8, squint=0.02, cv=3, seed=0).fit(
+        unstained_2d[:14], target_images=imgs[:14]
+    )
+    pred = lf.predict_lab_grid(unstained_2d[14:])
+    assert pred.shape == (6, 8, 8, 3) and np.all(np.isfinite(pred))
+    with pytest.raises(ValueError):
+        LuminanceFloor(grid_size=8, cv=2).fit(unstained_2d[:10], target_images=imgs[:8])
+
+
+
 

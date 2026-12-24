@@ -605,7 +605,12 @@ def extract_luminance_features(
 
     Zero chromatic ``(a*, b*)`` information is read at any step.
     """
-    L = to_lab(image_rgb)[..., 0]
+    arr = np.asarray(image_rgb)
+    if arr.ndim == 2:
+        arr = np.repeat(arr[..., None], 3, axis=-1)
+    elif arr.ndim == 3 and arr.shape[-1] == 1:
+        arr = np.repeat(arr, 3, axis=-1)
+    L = to_lab(arr)[..., 0]
     sigma = max(squint * L.shape[0], 1e-6)
     L_blur = gaussian_filter(L, sigma=sigma, mode="reflect")
     L_grid = _pool_2d(L_blur, grid_size, strict=strict)
@@ -691,14 +696,33 @@ class LuminanceFloor:
         self,
         images: Sequence[np.ndarray],
         extra_features: np.ndarray | None = None,
+        target_images: Sequence[np.ndarray] | None = None,
     ) -> "LuminanceFloor":
-        """Fit held-out variance-calibrated ridge models from ``L*`` -> ``(a*, b*)``."""
+        """Fit held-out variance-calibrated ridge models from ``L*`` -> ``(a*, b*)``.
+
+        Parameters
+        ----------
+        images:
+            Input images supplying grayscale ``L*`` features (RGB or 2-D
+            single-channel unstained microscopy).
+        extra_features:
+            Optional ``(N, D)`` tabular or semantic features concatenated with
+            grayscale features.
+        target_images:
+            Optional paired target RGB images supplying ground-truth ``(a*, b*)``
+            (e.g. chemically stained H&E targets paired with unstained
+            autofluorescence/phase inputs in virtual staining). Defaults to
+            ``images``.
+        """
         X, _ = self._build_features(images, extra_features=extra_features)
+        targets = images if target_images is None else target_images
         n = len(images)
+        if len(targets) != n:
+            raise ValueError(f"target_images length {len(targets)} != images length {n}")
         cells = self.grid_size * self.grid_size
         Ya = np.zeros((n, cells), dtype=np.float64)
         Yb = np.zeros((n, cells), dtype=np.float64)
-        for i, im in enumerate(images):
+        for i, im in enumerate(targets):
             lab = to_lab(im)
             sigma = max(self.squint * lab.shape[0], 1e-6)
             ab = gaussian_filter(lab[..., 1], sigma=sigma, mode="reflect")

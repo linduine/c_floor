@@ -70,7 +70,8 @@ Different domains use different pieces:
 | :--- | :--- | :--- |
 | **Brain / fMRI decoding** | Neural activity (no image) | `SemanticFloor` and `LuminanceFloor` act as **confound controls** — checking whether a decoder recovers colour beyond object category or scene brightness. |
 | **Reconstruction & generative models** *(VAEs, diffusion, image-to-image)* | Full colour input or prompt | Direct colour fidelity ($\Delta E_{00}$, `hue_error`, `two_way`) paired with floors as a **predictability check** — distinguishing colour that can be guessed from shape/category from independent colour fidelity. |
-| **Virtual staining & colourisation** *(grayscale → colour)* | Grayscale / unstained pixels only | Direct colour fidelity plus `LuminanceFloor` as a **minimal linear baseline** — testing whether a neural model beats 5-second linear ridge regression on grayscale patches, beyond preserving sharp edges that inflate RGB SSIM. |
+| **Virtual staining & colourisation** *(grayscale → colour)* | Grayscale / unstained pixels only | Direct colour fidelity plus `LuminanceFloor` as a **minimal linear baseline** (supports paired `fit(unstained, target_images=stained)` for label-free inputs) — testing whether a neural model beats 5-second linear ridge regression beyond preserving sharp edges that inflate RGB SSIM. |
+| **Downstream medical classifiers** *(CNNs, `Phikon`, `DINOv2`)* | RGB test images | `LuminanceFloor` acts as an **in-distribution zero-colour counterfactual** — separating true colour reliance from both grayscale out-of-distribution shock and plausible-colour override (see [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md)). |
 
 ---
 
@@ -131,7 +132,7 @@ Using 5-fold CV (rather than a single 80/20 holdout) strengthens `LuminanceFloor
 - **Coarse spatial grid & distractor-pool dependence:** The default `32×32` majority-vote grid measures coarse region layout rather than pixel-level accuracy (which is why $\Delta E_{00}$ and `hue_error` remain essential complements), and raw `two_way` retrieval scores depend on the test distractor pool — placing cross-dataset interpretation on the paired **`model − floor`** gap measured on the same pool.
 - **Bootstrap scope:** Per-split 95% CIs resample test images (`n_boot = 2000`); multi-split SDs in Table 3 above quantify split-to-split variation directly.
 
-Full validation notes and additional neural-model baselines live in [docs/biomedical_validation.md](docs/biomedical_validation.md).
+Full validation notes and additional neural-model baselines live in [docs/biomedical_validation.md](docs/biomedical_validation.md); the downstream counterfactual classifier audit (`owkin/phikon`, `facebook/dinov2-small`, and ResNets across 3 splits) lives in [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md) and [examples/colour_reliance_audit.py](examples/colour_reliance_audit.py).
 
 ---
 
