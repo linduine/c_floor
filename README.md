@@ -123,7 +123,7 @@ Using 5-fold CV (rather than a single 80/20 holdout) strengthens `LuminanceFloor
 - **Coarse spatial grid & distractor-pool dependence:** The default `32×32` majority-vote grid measures coarse region layout rather than pixel-level accuracy (which is why $\Delta E_{00}$ and `hue_error` remain essential complements), and raw `two_way` retrieval scores depend on the test distractor pool — placing cross-dataset interpretation on the paired **`model − floor`** gap measured on the same pool.
 - **Bootstrap scope:** Per-split 95% CIs resample test images (`n_boot = 2000`); multi-split SDs in Table 3 above quantify split-to-split variation directly.
 
-Full validation notes live in [docs/biomedical_validation.md](docs/biomedical_validation.md). Two separate companion studies apply `c_floor` to downstream medical classifiers: [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md) (PathMNIST / DermaMNIST) and [docs/camelyon17_protocol.md](docs/camelyon17_protocol.md) (CAMELYON17-WILDS multi-hospital confounder protocol).
+Full validation notes live in [docs/biomedical_validation.md](docs/biomedical_validation.md). A separate companion study applying `LuminanceFloor` as an in-distribution counterfactual for medical classifiers (`owkin/phikon`, `facebook/dinov2-small`, and ResNets) is documented in [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md).
 
 ---
 
