@@ -77,13 +77,13 @@ A natural objection when comparing a grayscale-conditioned floor against an auto
 | Condition / Model (`PathMNIST`, `n = 150`) | RGB SSIM ↑ | PSNR ↑ | Pearson `r` ↑ | $\Delta E_{00}$ ↓ | Hue Error ↓ |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`TAESD` (matched true `L*` + `TAESD` chroma)** | 0.956 | **31.2 dB** | **0.986** | **2.23** | **4.7°** |
-| **`LuminanceFloor` (true `L*` + grayscale-predicted chroma)** | **0.957** | 27.9 dB | 0.973 | 4.66 | 11.1° |
+| **`LuminanceFloor` (true `L*` + grayscale-predicted chroma)** | **0.957** | 28.3 dB | 0.975 | 4.43 | 9.7° |
 | *Control:* Pure black-and-white (true `L*`, `a* = 0, b* = 0`) | 0.937 | 19.4 dB | 0.738 | 19.43 | 90.0° |
 | *Control:* Inverted hue (true `L*`, `−a*, −b*` → bright green) | 0.750 | 12.5 dB | 0.221 | 38.33 | 179.5° |
 | **`TAESD` (raw unmodified VAE output)** | 0.529 | 21.9 dB | 0.825 | 3.74 | 4.8° |
 | *Edge check:* `LuminanceFloor` (`32×32` blurred `L*` + predicted chroma) | 0.436 | 20.7 dB | 0.805 | 6.32 | 11.4° |
 
-Even under matched true `L*`, RGB SSIM yields nearly identical mean scores for `LuminanceFloor` (`0.957`, zero test colour) and `TAESD` (`0.956`) despite `TAESD`'s 2.4× lower hue error (`4.7°` vs. `11.1°`) and 2.1× lower $\Delta E_{00}$ (`2.23` vs. `4.66`), and pure grayscale (`0.937`) sits within `0.019` of `TAESD`. Once luminance is matched, PSNR (`31.2` vs. `27.9 dB`) and Pearson `r` (`0.986` vs. `0.973`) do rank `TAESD` correctly — they flip only on raw unmodified outputs (`21.9` vs. `27.9 dB`; `0.825` vs. `0.973`) because `TAESD` softens edges.
+Even under matched true `L*`, RGB SSIM yields nearly identical mean scores for `LuminanceFloor` (`0.957`, zero test colour) and `TAESD` (`0.956`) despite `TAESD`'s 2.1× lower hue error (`4.7°` vs. `9.7°`) and 2.0× lower $\Delta E_{00}$ (`2.23` vs. `4.43`), and pure grayscale (`0.937`) sits within `0.019` of `TAESD`. Once luminance is matched, PSNR (`31.2` vs. `28.3 dB`) and Pearson `r` (`0.986` vs. `0.975`) do rank `TAESD` correctly — they flip only on raw unmodified outputs (`21.9` vs. `28.3 dB`; `0.825` vs. `0.975`) because `TAESD` softens edges.
 
 ![Sanity check: grayscale and hue-inverted H&E controls vs TAESD on RGB SSIM](docs/assets/rgb_ssim_trap_he.png)
 
@@ -95,14 +95,14 @@ Even under matched true `L*`, RGB SSIM yields nearly identical mean scores for `
 | | `TAESD` (matched `L*`) | 0.999 | 0.956 | **1.80** | **4.6°** | — | — | — | — | — |
 | | `LuminanceFloor` (`L*` only) | 0.998 | 0.943 | 7.55 | 22.0° | 1.000 | 0.892 | 0.850 | 0.870 | 0.845 |
 | | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.008 [−0.019, −0.000] | **+0.102 [+0.066, +0.142]** | **+0.147 [+0.108, +0.191]** | **+0.108 [+0.069, +0.151]** | **+0.132 [+0.088, +0.178]** |
-| | `SemanticFloor` (7 classes) | — | — | — | — | 0.516 | 0.533 | 0.547 | 0.506 | 0.507 |
+| | `SemanticFloor` (7 classes) | — | — | — | — | 0.501 | 0.501 | 0.501 | 0.501 | 0.502 |
 | **PathMNIST** *(H&E Pathology)* | `TAESD` (raw) | 0.543 | 0.529 | 3.74 | 4.8° | 0.989 | 0.805 | 0.826 | 0.924 | 0.923 |
 | | `TAESD` (matched `L*`) | 0.999 | 0.956 | **2.23** | **4.7°** | — | — | — | — | — |
-| | `LuminanceFloor` (`L*` only) | 0.999 | 0.957 | 4.66 | 11.1° | 1.000 | 0.663 | 0.838 | 0.883 | 0.913 |
-| | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.011 [−0.028, −0.000] | **+0.141 [+0.091, +0.193]** | −0.012 [−0.053, +0.030] | +0.040 [+0.004, +0.076] *(marginal)* | +0.010 [−0.022, +0.041] |
-| | `SemanticFloor` (9 classes) | — | — | — | — | 0.506 | 0.517 | 0.510 | 0.521 | 0.519 |
+| | `LuminanceFloor` (`L*` only) | 0.999 | 0.957 | 4.43 | 9.7° | 1.000 | 0.762 | 0.840 | 0.883 | 0.911 |
+| | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.011 [−0.028, −0.000] | +0.043 [−0.010, +0.098] | −0.014 [−0.058, +0.030] | +0.041 [+0.005, +0.077] *(marginal)* | +0.011 [−0.022, +0.046] |
+| | `SemanticFloor` (9 classes) | — | — | — | — | 0.506 | 0.511 | 0.510 | 0.521 | 0.520 |
 
-On DermaMNIST, `TAESD` clears `LuminanceFloor` on all four chromatic axes (every 95% CI excludes zero). On PathMNIST, `TAESD` clearly clears the floor on `warm` (`+0.141`) while the `a*` gain (`+0.040 [+0.004, +0.076]`) is marginal — sitting just above zero as one of eight unadjusted chromatic comparisons — and `b*` (`−0.012`) and `chroma` (`+0.010`) straddle zero, showing how much of H&E's coarse spatial chroma layout is already linearly predictable from grayscale tissue morphology alone.
+On DermaMNIST, `TAESD` clears `LuminanceFloor` on all four chromatic axes (every 95% CI excludes zero). On PathMNIST under default `cv=5` ridge tuning, `LuminanceFloor` matches `TAESD` within 95% CIs on `warm (75.4°)` (`+0.043 [−0.010, +0.098]`), `b*` (`−0.014`), and `chroma` (`+0.011`), with only a marginal gain on `a*` (`+0.041 [+0.005, +0.077]`), showing how much of H&E's coarse spatial chroma layout along default axes is already linearly predictable from grayscale tissue morphology alone — whereas aligning `warm_angle` to training-set `PC2` separates `TAESD` cleanly across all five splits (Table 3 below).
 
 - **Palette vs. spatial `SemanticFloor`:** On unaligned crops, class labels alone cannot locate *where* colour sits (`0.506–0.547` spatial `two_way`), so class-level colour leakage registers in `SemanticFloor.predict_histograms()` instead — reaching variance-weighted chromatic `r = 0.894` on 9-class PathMNIST (and `r = 0.138` on 7-class DermaMNIST, where skin tone and lighting vary widely within each diagnosis).
 - **Domain-aligned `warm_angle` via training-set `PC2`:** In CIELAB `a*–b*`, the first principal component (`PC1`) tracks luminance-coupled stain or pigment density (`89.4%` of pixel variance on PathMNIST, `82.5%` on DermaMNIST), while the orthogonal second axis (`PC2`) isolates hue variation. Selecting `warm_angle = PC2` strictly on each split's training images (zero test-set peeking) increases `TAESD − LuminanceFloor` across all 5 splits from `+0.043 ± 0.045` to `+0.294 ± 0.036` on PathMNIST (`PC2 = 53.6 ± 1.6°`, `0.934` vs. `0.639`) and from `+0.100 ± 0.011` to `+0.332 ± 0.020` on DermaMNIST (`PC2 = 129.8 ± 0.3°`, `0.973` vs. `0.641`).

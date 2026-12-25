@@ -44,10 +44,10 @@ Observations:
 
 ## Experiment 3 — `LuminanceFloor` on `DermaMNIST` & `PathMNIST` (`128×128`, `n = 150` each)
 
-Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_luminance_floor.py) (`500` train / `150` test per modality; pure-NumPy `LuminanceFloor` fits in ~26–33 s on CPU).
+Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_luminance_floor.py) (`500` train / `150` test per modality; pure-NumPy dual-form `LuminanceFloor` fits in ~6.5–6.8 s on CPU).
 
-- `DermaMNIST` (7-class dermoscopy): `LuminanceFloor` held-out $R^2$ is `+0.492` on `a*` and `+0.267` on `b*`. `SemanticFloor` 11-way palette chromatic `r = 0.138`.
-- `PathMNIST` (9-class H&E colon histopathology): `LuminanceFloor` held-out $R^2$ is `+0.666` on `a*` and `+0.450` on `b*`. `SemanticFloor` 11-way palette chromatic `r = 0.894` (tissue labels strongly predict colour mix, though not spatial placement).
+- `DermaMNIST` (7-class dermoscopy): `LuminanceFloor` 5-fold OOF $R^2$ is `+0.343` on `a*` and `+0.212` on `b*`. `SemanticFloor` 11-way palette chromatic `r = 0.138`.
+- `PathMNIST` (9-class H&E colon histopathology): `LuminanceFloor` 5-fold OOF $R^2$ is `+0.595` on `a*` and `+0.336` on `b*`. `SemanticFloor` 11-way palette chromatic `r = 0.894` (tissue labels strongly predict colour mix, though not spatial placement).
 
 | Modality | Model / Floor | Gray SSIM ↑ | RGB SSIM ↑ | $\Delta E_{00}$ ↓ | HueErr ↓ | `L` 2-way | `warm` 2-way | `b` 2-way | `a` 2-way | `chroma` 2-way |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -55,14 +55,14 @@ Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_lumina
 | | `TAESD` (matched true `L*`) | 0.999 | 0.956 | 1.80 | 4.6° | — | — | — | — | — |
 | | `LuminanceFloor` (`L*` only) | 0.998 | 0.943 | 7.55 | 22.0° | 1.000 | 0.892 | 0.850 | 0.870 | 0.845 |
 | | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.008 [−0.019, −0.000] | +0.102 [+0.066, +0.142] | +0.147 [+0.108, +0.191] | +0.108 [+0.069, +0.151] | +0.132 [+0.088, +0.178] |
-| | `SemanticFloor` (7 classes) | — | — | — | — | 0.516 | 0.533 | 0.547 | 0.506 | 0.507 |
+| | `SemanticFloor` (7 classes) | — | — | — | — | 0.501 | 0.501 | 0.501 | 0.501 | 0.502 |
 | **PathMNIST** | `TAESD` (raw) | 0.543 | 0.529 | 3.74 | 4.8° | 0.989 | 0.805 | 0.826 | 0.924 | 0.923 |
 | | `TAESD` (matched true `L*`) | 0.999 | 0.956 | 2.23 | 4.7° | — | — | — | — | — |
-| | `LuminanceFloor` (`L*` only) | 0.999 | 0.957 | 4.66 | 11.1° | 1.000 | 0.663 | 0.838 | 0.883 | 0.913 |
-| | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.011 [−0.028, −0.000] | +0.141 [+0.091, +0.193] | −0.012 [−0.053, +0.030] | +0.040 [+0.004, +0.076] *(marginal)* | +0.010 [−0.022, +0.041] |
-| | `SemanticFloor` (9 classes) | — | — | — | — | 0.506 | 0.517 | 0.510 | 0.521 | 0.519 |
+| | `LuminanceFloor` (`L*` only) | 0.999 | 0.957 | 4.43 | 9.7° | 1.000 | 0.762 | 0.840 | 0.883 | 0.911 |
+| | *`TAESD` − `LuminanceFloor` [95% CI]* | — | — | — | — | −0.011 [−0.028, −0.000] | +0.043 [−0.010, +0.098] | −0.014 [−0.058, +0.030] | +0.041 [+0.005, +0.077] *(marginal)* | +0.011 [−0.022, +0.046] |
+| | `SemanticFloor` (9 classes) | — | — | — | — | 0.506 | 0.511 | 0.510 | 0.521 | 0.520 |
 
-*(Bootstrap CIs use 2,000 image-level resamples comparing `TAESD` masks against `LuminanceFloor` masks extracted through the same `squint = 0.02`, `grid_size = 32` pipeline. Note that PathMNIST `a*` (`+0.040 [+0.004, +0.076]`) is marginal as one of eight unadjusted chromatic comparisons across the two modalities.)*
+*(Bootstrap CIs use 2,000 image-level resamples comparing `TAESD` masks against `LuminanceFloor` masks extracted through the same `squint = 0.02`, `grid_size = 32` pipeline under `v0.4.0`'s `cv = 5` default. Note that PathMNIST `a*` (`+0.041 [+0.005, +0.077]`) is marginal as one of eight unadjusted chromatic comparisons across the two modalities.)*
 
 ### Matched-`L*` and Control Audit (`PathMNIST`, `n = 150`)
 
@@ -71,15 +71,15 @@ To separate edge sharpness from colour fidelity, we compared `TAESD` both unmodi
 | Control / Model | Gray SSIM ↑ | RGB SSIM ↑ | PSNR ↑ | Pearson `r` ↑ | $\Delta E_{00}$ ↓ | Hue Error ↓ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `TAESD` (matched true `L*` + `TAESD` chroma) | 0.999 | 0.956 | 31.2 dB | 0.986 | 2.23 | 4.7° |
-| `LuminanceFloor` (true `L*` + predicted `a*b*`) | 0.999 | 0.957 | 27.9 dB | 0.973 | 4.66 | 11.1° |
+| `LuminanceFloor` (true `L*` + predicted `a*b*`) | 0.999 | 0.957 | 28.3 dB | 0.975 | 4.43 | 9.7° |
 | Pure black-and-white (true `L*`, `a* = 0, b* = 0`) | 0.999 | 0.937 | 19.4 dB | 0.738 | 19.43 | 90.0° |
 | Inverted hue (true `L*`, `−a*, −b*` → bright green) | 0.980 | 0.750 | 12.5 dB | 0.221 | 38.33 | 179.5° |
 | `TAESD` (raw unmodified VAE output) | 0.543 | 0.529 | 21.9 dB | 0.825 | 3.74 | 4.8° |
 | `LuminanceFloor` (`32×32` blurred `L*` + predicted `a*b*`) | 0.435 | 0.436 | 20.7 dB | 0.805 | 6.32 | 11.4° |
 
 Summary of the control audit:
-- Under matched true `L*`, RGB SSIM yields nearly identical mean scores for `LuminanceFloor` (`0.957`) and `TAESD` (`0.956`), despite `TAESD` having less than half the hue error (`4.7°` vs. `11.1°`) and half the $\Delta E_{00}$ (`2.23` vs. `4.66`). Pure grayscale (`0.937`) sits `0.019` below `TAESD (matched L*)`.
-- Once luminance is matched, PSNR (`31.2` vs. `27.9 dB`) and Pearson `r` (`0.986` vs. `0.973`) do rank `TAESD` correctly; they flip only on raw unmodified outputs (`21.9` vs. `27.9 dB`; `0.825` vs. `0.973`) because `TAESD` softens edges.
+- Under matched true `L*`, RGB SSIM yields nearly identical mean scores for `LuminanceFloor` (`0.957`) and `TAESD` (`0.956`), despite `TAESD` having less than half the hue error (`4.7°` vs. `9.7°`) and half the $\Delta E_{00}$ (`2.23` vs. `4.43`). Pure grayscale (`0.937`) sits `0.019` below `TAESD (matched L*)`.
+- Once luminance is matched, PSNR (`31.2` vs. `28.3 dB`) and Pearson `r` (`0.986` vs. `0.975`) do rank `TAESD` correctly; they flip only on raw unmodified outputs (`21.9` vs. `28.3 dB`; `0.825` vs. `0.975`) because `TAESD` softens edges.
 - Replacing `LuminanceFloor`'s full-resolution `L*` with its native `32×32` `L*` grid lowers RGB SSIM from `0.957` to `0.436` with the exact same predicted chroma, showing how strongly edge sharpness drives the score. This matters in virtual staining, where an unstained input already supplies exact grayscale boundaries.
 
 ## Experiment 4 — `v0.3.0` Multi-Split Stability and Train-Derived `PC2` Axis (`examples/multisplit_and_angle_ablation.py`)
