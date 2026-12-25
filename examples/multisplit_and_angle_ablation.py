@@ -120,25 +120,25 @@ def run_dataset(taesd: AutoencoderTiny, name: str, parquet_path: Path, n_splits:
 
         ssim_floor = float(np.mean([ssim(test_imgs[i], floor_rgb[i], channel_axis=2, data_range=1.0) for i in range(len(test_imgs))]))
         ssim_taesd = float(np.mean([ssim(test_imgs[i], taesd_matched[i], channel_axis=2, data_range=1.0) for i in range(len(test_imgs))]))
-        gt_labs = [to_lab(im) for im in test_imgs]
-        fl_labs = [to_lab(im) for im in floor_rgb]
-        tm_labs = [to_lab(im) for im in taesd_matched]
-        de_floor = float(np.mean([float(np.mean(delta_e(gt_labs[i], fl_labs[i]))) for i in range(len(test_imgs))]))
-        de_taesd = float(np.mean([float(np.mean(delta_e(gt_labs[i], tm_labs[i]))) for i in range(len(test_imgs))]))
-        gt_ab = np.stack(gt_labs)[..., 1:].reshape(len(test_imgs), -1, 2)
-        fl_ab = np.stack(fl_labs)[..., 1:].reshape(len(test_imgs), -1, 2)
-        tm_ab = np.stack(tm_labs)[..., 1:].reshape(len(test_imgs), -1, 2)
-        hue_floor = float(np.nanmean(hue_error(gt_ab, fl_ab)))
-        hue_taesd = float(np.nanmean(hue_error(gt_ab, tm_ab)))
 
-        # Default warm_angle=75.4
-        floor_masks = lf.predict_masks(test_imgs)
+        # Match biomedical_luminance_floor.py: evaluate ΔE00 and hue_error on 32x32 linear-light squint grids
+        gt_lab = np.stack([to_lab(c_floor.squint_grid(im, 32)).reshape(-1, 3) for im in test_imgs])
+        fl_lab = np.stack([to_lab(c_floor.squint_grid(im, 32)).reshape(-1, 3) for im in floor_rgb])
+        tm_lab = np.stack([to_lab(c_floor.squint_grid(im, 32)).reshape(-1, 3) for im in taesd_matched])
+        de_floor = float(np.mean([float(delta_e(a, b).mean()) for a, b in zip(gt_lab, fl_lab)]))
+        de_taesd = float(np.mean([float(delta_e(a, b).mean()) for a, b in zip(gt_lab, tm_lab)]))
+        hue_floor = float(np.nanmean(hue_error(gt_lab[..., 1:], fl_lab[..., 1:])))
+        hue_taesd = float(np.nanmean(hue_error(gt_lab[..., 1:], tm_lab[..., 1:])))
+
+        # Extract LuminanceFloor masks through the exact same squint+Otsu+vote pipeline as gt and TAESD
+        floor_masks = c_floor.extract_family_masks(floor_rgb, grid_size=32, squint=0.02)["masks"]
         rep = evaluate_families(test_imgs, taesd_raw, floor_masks=floor_masks, n_boot=200)
         rep_mg = evaluate_families(test_imgs, taesd_raw, floor_masks=floor_masks, channels=["warm"], min_gap=3.0, n_boot=200)
 
-        # Train-derived PC2 warm_angle (zero test peeking: reuse exact same fitted ridge weights!)
-        lf.warm_angle = pc2_deg
-        floor_masks_pc2 = lf.predict_masks(test_imgs, channels=["warm"])
+        # Train-derived PC2 warm_angle (zero test peeking, same mask-extraction pipeline)
+        floor_masks_pc2 = c_floor.extract_family_masks(
+            floor_rgb, grid_size=32, squint=0.02, channels=["warm"], warm_angle=pc2_deg
+        )["masks"]
         rep_pc2 = evaluate_families(
             test_imgs, taesd_raw, floor_masks=floor_masks_pc2, channels=["warm"], warm_angle=pc2_deg, n_boot=200
         )

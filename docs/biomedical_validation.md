@@ -84,16 +84,16 @@ Summary of the control audit:
 
 ## Experiment 4 — `v0.3.0` Multi-Split Stability and Train-Derived `PC2` Axis (`examples/multisplit_and_angle_ablation.py`)
 
-Across 5 independent random `500/150` splits (`seed = 0..4`) using `v0.3.0`'s 5-fold cross-validated dual-form ridge (`LuminanceFloor` fits in `3.1 ± 0.2 s` on CPU; pixel-wise full-resolution $\Delta E_{00}$ and `hue_error`):
+Across 5 independent random `500/150` splits (`seed = 0..4`) using `v0.3.0`'s 5-fold cross-validated dual-form ridge (`LuminanceFloor` fits in `5.0 ± 0.2 s` on CPU) and the same `32×32` linear-light `squint_grid` ($\Delta E_{00}$, `hue_error`) and `extract_family_masks` pipeline as Experiments 1–3:
 
 1. **Train-derived `PC2` `warm_angle` (zero test-set selection):**
    On each split, we compute the CIELAB `a*–b*` principal components strictly on the `500` training tiles. `PC1` captures luminance-coupled stain or pigment density (`89.4 ± 0.2%` of chromatic pixel variance on PathMNIST at `143.6 ± 1.6°`; `82.5 ± 0.6%` on DermaMNIST at `39.8 ± 0.3°`), while the orthogonal `PC2` isolates hue shifts (`53.6 ± 1.6°` on PathMNIST; `129.8 ± 0.3°` on DermaMNIST). Evaluating `warm_angle = train PC2` on the unseen test tiles increases `TAESD − LuminanceFloor` on every split:
-   - **PathMNIST:** `+0.336 ± 0.050` (`TAESD = 0.934 ± 0.012` vs. `Floor = 0.598 ± 0.050`, median GT `gap = 4.08 ± 0.21`), compared to `+0.051 ± 0.075` at default `75.4°` (`+0.094 ± 0.084` with `min_gap = 3.0`).
-   - **DermaMNIST:** `+0.328 ± 0.018` (`TAESD = 0.973 ± 0.004` vs. `Floor = 0.645 ± 0.021`, median GT `gap = 5.03 ± 0.17`), compared to `+0.098 ± 0.011` at default `75.4°`.
+   - **PathMNIST:** `+0.294 ± 0.036` (`TAESD = 0.934 ± 0.012` vs. `Floor = 0.639 ± 0.037`, median GT `gap = 4.08 ± 0.21`), compared to `+0.043 ± 0.045` at default `75.4°` (`+0.071 ± 0.049` with `min_gap = 3.0`).
+   - **DermaMNIST:** `+0.332 ± 0.020` (`TAESD = 0.973 ± 0.004` vs. `Floor = 0.641 ± 0.023`, median GT `gap = 5.03 ± 0.17`), compared to `+0.100 ± 0.011` at default `75.4°`.
 
 2. **5-split summary (`Floor` vs. `TAESD` matched-`L*` / raw `two_way`):**
-   - **PathMNIST (`5` splits):** Matched-`L*` RGB SSIM `0.955 ± 0.004` vs `0.954 ± 0.003`; full-res $\Delta E_{00}$ `5.45 ± 0.27` vs `3.39 ± 0.09`; `HueErr` `13.5° ± 1.3°` vs `8.1° ± 0.6°`; `TAESD − Floor` `two_way`: `a* = +0.065 ± 0.012`, `b* = +0.002 ± 0.009`, `warm (75.4°) = +0.051 ± 0.075`, `warm (train PC2) = +0.336 ± 0.050`, `chroma = +0.032 ± 0.018`.
-   - **DermaMNIST (`5` splits):** Matched-`L*` RGB SSIM `0.944 ± 0.002` vs `0.957 ± 0.001`; full-res $\Delta E_{00}$ `7.46 ± 0.45` vs `2.06 ± 0.06`; `HueErr` `21.4° ± 2.2°` vs `5.6° ± 0.5°`; `TAESD − Floor` `two_way`: `a* = +0.111 ± 0.003`, `b* = +0.126 ± 0.011`, `warm (75.4°) = +0.098 ± 0.011`, `warm (train PC2) = +0.328 ± 0.018`, `chroma = +0.110 ± 0.016`.
+   - **PathMNIST (`5` splits):** Matched-`L*` RGB SSIM `0.955 ± 0.004` vs `0.954 ± 0.003`; $\Delta E_{00}$ `4.91 ± 0.27` vs `2.29 ± 0.04`; `HueErr` `11.9° ± 1.3°` vs `5.1° ± 0.4°`; `TAESD − Floor` `two_way`: `a* = +0.033 ± 0.013`, `b* = −0.019 ± 0.010`, `warm (75.4°) = +0.043 ± 0.045`, `warm (train PC2) = +0.294 ± 0.036`, `chroma = +0.004 ± 0.012`.
+   - **DermaMNIST (`5` splits):** Matched-`L*` RGB SSIM `0.944 ± 0.002` vs `0.957 ± 0.001`; $\Delta E_{00}$ `7.38 ± 0.45` vs `1.76 ± 0.05`; `HueErr` `21.1° ± 2.2°` vs `4.6° ± 0.4°`; `TAESD − Floor` `two_way`: `a* = +0.110 ± 0.005`, `b* = +0.129 ± 0.012`, `warm (75.4°) = +0.100 ± 0.011`, `warm (train PC2) = +0.332 ± 0.020`, `chroma = +0.108 ± 0.016`.
 
 ## Limitations
 
