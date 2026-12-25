@@ -59,19 +59,10 @@ For local development with plots and tests: `git clone https://github.com/lindui
 
 ## Two Parts of `c_floor`
 
-`c_floor` separates two distinct questions that are often mixed together in image evaluation:
+1. **Direct colour fidelity:** perceptual distance (`delta_e` / $\Delta E_{00}$), grey-safe hue angle (`hue_error`), coarse spatial placement (`evaluate_families` / `two_way`), and side-by-side visual inspection (`plot_family_comparison`).
+2. **Zero-colour predictability floors:** `SemanticFloor` (labels or captions only, zero pixels) and `LuminanceFloor` (grayscale structure only; supports paired `fit(unstained, target_images=stained)` for virtual staining).
 
-1. **Direct colour fidelity** — how closely a model reproduces colour values and placement, via perceptual distance (`delta_e` / $\Delta E_{00}$), grey-safe hue angle (`hue_error`), coarse spatial layout (`evaluate_families` / `two_way` on `L`, `warm`, `b`, `a`, `chroma`), and side-by-side visual inspection (`plot_family_comparison`).
-2. **Colour predictability (the floors)** — how much colour a simple linear ridge model can guess *without seeing test colour*: `SemanticFloor` from labels or captions alone (zero pixels), and `LuminanceFloor` from grayscale structure alone.
-
-Different domains use different pieces:
-
-| Domain | What the model sees at test time | Role of `c_floor` |
-| :--- | :--- | :--- |
-| **Brain / fMRI decoding** | Neural activity (no image) | `SemanticFloor` and `LuminanceFloor` act as **confound controls** — checking whether a decoder recovers colour beyond object category or scene brightness. |
-| **Reconstruction & generative models** *(VAEs, diffusion, image-to-image)* | Full colour input or prompt | Direct colour fidelity ($\Delta E_{00}$, `hue_error`, `two_way`) paired with floors as a **predictability check** — distinguishing colour that can be guessed from shape/category from independent colour fidelity. |
-| **Virtual staining & colourisation** *(grayscale → colour)* | Grayscale / unstained pixels only | Direct colour fidelity plus `LuminanceFloor` as a **minimal linear baseline** (supports paired `fit(unstained, target_images=stained)` for label-free inputs) — testing whether a neural model beats 5-second linear ridge regression beyond preserving sharp edges that inflate RGB SSIM. |
-| **Downstream medical classifiers** *(CNNs, `Phikon`, `DINOv2`)* | RGB test images | `LuminanceFloor` acts as an **in-distribution zero-colour counterfactual** — separating true colour reliance from both grayscale out-of-distribution shock and plausible-colour override (see [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md)). |
+In fMRI decoding and image reconstruction, the floors act as confound controls; in grayscale-to-colour tasks (virtual staining, colourisation), `LuminanceFloor` serves as a minimal linear baseline.
 
 ---
 
@@ -111,19 +102,19 @@ Even under matched true `L*`, RGB SSIM yields nearly identical mean scores for `
 
 On DermaMNIST, `TAESD` clears `LuminanceFloor` on all four chromatic axes (every 95% CI excludes zero). On PathMNIST, `TAESD` clearly clears the floor on `warm` (`+0.141`) while the `a*` gain (`+0.040 [+0.004, +0.076]`) is marginal — sitting just above zero as one of eight unadjusted chromatic comparisons — and `b*` (`−0.012`) and `chroma` (`+0.010`) straddle zero, showing how much of H&E's coarse spatial chroma layout is already linearly predictable from grayscale tissue morphology alone.
 
-- **Palette vs. spatial `SemanticFloor`:** On unaligned crops, class labels alone cannot locate *where* colour sits (`0.506–0.547` spatial `two_way`), so class-level colour leakage registers in **`SemanticFloor.predict_histograms()`** instead — reaching variance-weighted chromatic **`r = 0.894`** on 9-class PathMNIST (and `r = 0.138` on 7-class DermaMNIST, where skin tone and lighting vary widely within each diagnosis).
-- **Why `warm` (`75.4°`) stood out on PathMNIST (`warm_angle` ablation):** In PathMNIST's `a*–b*` plane, `89.2%` of chromatic variance lies along `PC1 = 144.0°` (stain density vs. white background, strongly coupled to grayscale `L*`), while the orthogonal `PC2 = 54.0°` separates warmer eosin from cooler haematoxylin. NSD's `75.4°` sits near `PC2`, partially isolating that shift (`+0.141`); passing a domain-aligned `warm_angle=60.0` increases `TAESD − LuminanceFloor` to **`+0.313 [+0.257, +0.370]`** (`0.899` vs. `0.585`). Every API function accepts a custom `warm_angle`.
+- **Palette vs. spatial `SemanticFloor`:** On unaligned crops, class labels alone cannot locate *where* colour sits (`0.506–0.547` spatial `two_way`), so class-level colour leakage registers in `SemanticFloor.predict_histograms()` instead — reaching variance-weighted chromatic `r = 0.894` on 9-class PathMNIST (and `r = 0.138` on 7-class DermaMNIST, where skin tone and lighting vary widely within each diagnosis).
+- **Domain-aligned `warm_angle` via training-set `PC2`:** In CIELAB `a*–b*`, the first principal component (`PC1`) tracks luminance-coupled stain or pigment density (`89.4%` of pixel variance on PathMNIST, `82.5%` on DermaMNIST), while the orthogonal second axis (`PC2`) isolates hue variation. Selecting `warm_angle = PC2` strictly on each split's training images (zero test-set peeking) increases `TAESD − LuminanceFloor` across all 5 splits from `+0.051 ± 0.075` to `+0.336 ± 0.050` on PathMNIST (`PC2 = 53.6 ± 1.6°`, `0.934` vs. `0.598`) and from `+0.098 ± 0.011` to `+0.328 ± 0.018` on DermaMNIST (`PC2 = 129.8 ± 0.3°`, `0.973` vs. `0.645`).
 
-### 3. Multi-split stability (`v0.3.0`: 5 independent `500/150` splits, 5-fold dual CV)
+### 3. Multi-split stability (`v0.3.0`: 5 independent `500/150` splits, `examples/multisplit_and_angle_ablation.py`)
 
-Across 5 independent random splits (`seed = 0..4`, `500` train / `150` test each) using `v0.3.0`'s 5-fold cross-validated dual-form ridge (`LuminanceFloor` fits in `5.5 ± 0.7 s` on CPU):
+Across 5 independent random splits (`seed = 0..4`, `500` train / `150` test each) using 5-fold cross-validated dual-form ridge (`LuminanceFloor` fits in `3.1 ± 0.2 s` on CPU; pixel-wise full-resolution $\Delta E_{00}$ and `hue_error`):
 
-| Modality (`5` splits × `150` tiles) | Matched-`L*` RGB SSIM (`Floor` vs `TAESD`) | $\Delta E_{00}$ (`Floor` vs `TAESD`) | HueErr (`Floor` vs `TAESD`) | `TAESD − Floor` `a*` | `TAESD − Floor` `b*` | `TAESD − Floor` `warm` | `TAESD − Floor` `chroma` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **PathMNIST** *(H&E)* | `0.955 ± 0.004` vs `0.954 ± 0.003` | `4.90 ± 0.27` vs `2.29 ± 0.04` | `11.9° ± 1.3°` vs `5.1° ± 0.4°` | `+0.033 ± 0.012` | `−0.020 ± 0.010` | `+0.042 ± 0.046` *(+0.070 w/ `min_gap=3`)* | `+0.005 ± 0.012` |
-| **DermaMNIST** *(Dermoscopy)* | `0.945 ± 0.002` vs `0.957 ± 0.001` | `7.38 ± 0.45` vs `1.76 ± 0.05` | `21.2° ± 2.2°` vs `4.6° ± 0.4°` | `+0.111 ± 0.006` | `+0.127 ± 0.012` | `+0.100 ± 0.010` | `+0.110 ± 0.016` |
+| Modality (`5` splits × `150` tiles) | Matched-`L*` RGB SSIM (`Floor` vs `TAESD`) | $\Delta E_{00}$ (`Floor` vs `TAESD`) | HueErr (`Floor` vs `TAESD`) | `a*` diff | `b*` diff | `warm` (`75.4°`) diff | `warm` (train `PC2`) diff | `chroma` diff |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| PathMNIST *(H&E)* | 0.955 ± 0.004 vs 0.954 ± 0.003 | 5.45 ± 0.27 vs 3.39 ± 0.09 | 13.5° ± 1.3° vs 8.1° ± 0.6° | +0.065 ± 0.012 | +0.002 ± 0.009 | +0.051 ± 0.075 *(+0.094 w/ `min_gap=3`)* | +0.336 ± 0.050 *(53.6°)* | +0.032 ± 0.018 |
+| DermaMNIST *(Dermoscopy)* | 0.944 ± 0.002 vs 0.957 ± 0.001 | 7.46 ± 0.45 vs 2.06 ± 0.06 | 21.4° ± 2.2° vs 5.6° ± 0.5° | +0.111 ± 0.003 | +0.126 ± 0.011 | +0.098 ± 0.011 | +0.328 ± 0.018 *(129.8°)* | +0.110 ± 0.016 |
 
-Using 5-fold CV (rather than a single 80/20 holdout) strengthens `LuminanceFloor`'s $\alpha$ tuning on PathMNIST `warm`, narrowing the PathMNIST `warm` gap from `+0.141` (single `cv=1` split) to `+0.042 ± 0.046` across splits (`+0.070 ± 0.050` when excluding low-gap tiles via `min_gap=3.0`), while the matched-`L*` RGB SSIM tie (`0.955` vs `0.954`), 2.1–4.2× $\Delta E_{00}$ gaps, and all four DermaMNIST chromatic advantages replicate tightly on every split.
+Using 5-fold CV (rather than a single 80/20 holdout) strengthens `LuminanceFloor`'s $\alpha$ tuning on PathMNIST `warm (75.4°)` (`+0.051 ± 0.075`, or `+0.094 ± 0.084` with `min_gap=3.0`), while the matched-`L*` RGB SSIM tie (`0.955` vs `0.954`), pixel-level $\Delta E_{00}$ and hue gaps, and the train-derived `PC2` separation (`+0.336 ± 0.050` and `+0.328 ± 0.018`) replicate across every split.
 
 ### Limitations
 
@@ -132,7 +123,7 @@ Using 5-fold CV (rather than a single 80/20 holdout) strengthens `LuminanceFloor
 - **Coarse spatial grid & distractor-pool dependence:** The default `32×32` majority-vote grid measures coarse region layout rather than pixel-level accuracy (which is why $\Delta E_{00}$ and `hue_error` remain essential complements), and raw `two_way` retrieval scores depend on the test distractor pool — placing cross-dataset interpretation on the paired **`model − floor`** gap measured on the same pool.
 - **Bootstrap scope:** Per-split 95% CIs resample test images (`n_boot = 2000`); multi-split SDs in Table 3 above quantify split-to-split variation directly.
 
-Full validation notes and additional neural-model baselines live in [docs/biomedical_validation.md](docs/biomedical_validation.md); the downstream counterfactual classifier audit (`owkin/phikon`, `facebook/dinov2-small`, and ResNets across 3 splits) lives in [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md) and [examples/colour_reliance_audit.py](examples/colour_reliance_audit.py).
+Full validation notes live in [docs/biomedical_validation.md](docs/biomedical_validation.md). A separate companion study applying `LuminanceFloor` as an in-distribution counterfactual for medical classifiers (`owkin/phikon`, `facebook/dinov2-small`, and ResNets) is documented in [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md).
 
 ---
 

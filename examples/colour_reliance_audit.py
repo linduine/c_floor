@@ -383,7 +383,7 @@ def summarize_splits(split_runs: list[dict[str, dict[str, object]]], class_names
             "bal_sd": round(float(np.std(bals)), 2),
         }
     gap_specs = [
-        ("TrueColor (Orig32 - Floor)", "Orig_32", "LuminanceFloor"),
+        ("BeyondFloor (Orig32 - Floor)", "Orig_32", "LuminanceFloor"),
         ("Floor_vs_Gray (Floor - Gray)", "LuminanceFloor", "Grayscale"),
         ("MeanTint_vs_Gray (MeanTint - Gray)", "MeanTint", "Grayscale"),
         ("Total_Naive (Orig - Gray)", "Orig_full", "Grayscale"),
@@ -515,7 +515,7 @@ def main() -> None:
                 f"Floor={c['LuminanceFloor']['bal_mean']:.1f}±{c['LuminanceFloor']['bal_sd']:.1f}  "
                 f"Mean={c['MeanTint']['bal_mean']:.1f}±{c['MeanTint']['bal_sd']:.1f}  "
                 f"Gray={c['Grayscale']['bal_mean']:.1f}±{c['Grayscale']['bal_sd']:.1f}  "
-                f"| TrueCol={g['TrueColor (Orig32 - Floor)']['bal_mean']:+.1f}±{g['TrueColor (Orig32 - Floor)']['bal_sd']:.1f}  "
+                f"| BeyondFl={g['BeyondFloor (Orig32 - Floor)']['bal_mean']:+.1f}±{g['BeyondFloor (Orig32 - Floor)']['bal_sd']:.1f}  "
                 f"Fl-Gr={g['Floor_vs_Gray (Floor - Gray)']['bal_mean']:+.1f}±{g['Floor_vs_Gray (Floor - Gray)']['bal_sd']:.1f}",
                 flush=True,
             )
