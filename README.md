@@ -8,6 +8,8 @@
 
 `c_floor` is a small, model-agnostic Python library (`numpy`, `scipy`, `scikit-image`) that fits zero-colour baselines (`SemanticFloor` and `LuminanceFloor`) on the training split and measures whether a model's colour outputs clear them. Explore the [interactive walkthrough](https://linduine.github.io/c_floor/) to inspect each step on real data.
 
+**Protocol:** (1) Fit `SemanticFloor` on class labels or hospital/scanner metadata (`predict_histograms()`) to check how strongly colour palettes correlate with labels or site ID before training; (2) fit `LuminanceFloor` strictly on the training split to measure how much colour is linearly predictable from grayscale `L*` alone ($\Delta E_{00}$, grey-safe `hue_error`, and spatial `two_way` on CIELAB axes plus training-set `PC2`), establishing the baseline an image-reconstruction or virtual-staining model must clear; (3) when auditing downstream RGB classifiers, compare original RGB, matched-resolution `Orig_32`, `LuminanceFloor`, uniform `MeanTint`, and `Grayscale` (clustering CIs by patient when patches share patients) to separate unfamiliarity with neutral grey (`MeanTint − Gray`), brightness-predictable spatial tint (`Floor − MeanTint`), reliance beyond a linear grayscale model (`Orig_32 − Floor`), and plausible-colour override (`MeanTint < Gray`).
+
 ![DermaMNIST and PathMNIST c_floor diagnostic showcase](docs/assets/biomedical_cfloor_showcase.png)
 
 ## Quick Start
@@ -123,7 +125,14 @@ Using 5-fold CV (rather than a single 80/20 holdout) strengthens `LuminanceFloor
 - **Coarse spatial grid & distractor-pool dependence:** The default `32×32` majority-vote grid measures coarse region layout rather than pixel-level accuracy (which is why $\Delta E_{00}$ and `hue_error` remain essential complements), and raw `two_way` retrieval scores depend on the test distractor pool — placing cross-dataset interpretation on the paired **`model − floor`** gap measured on the same pool.
 - **Bootstrap scope:** Per-split 95% CIs resample test images (`n_boot = 2000`); multi-split SDs in Table 3 above quantify split-to-split variation directly.
 
-Full validation notes live in [docs/biomedical_validation.md](docs/biomedical_validation.md). A separate companion study applying `LuminanceFloor` as an in-distribution counterfactual for medical classifiers (`owkin/phikon`, `facebook/dinov2-small`, and ResNets) is documented in [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md).
+### Reproducing Each Table
+
+| Table / Study | Script | Output documented in |
+| :--- | :--- | :--- |
+| Tables 1 & 2 (`DermaMNIST` & `PathMNIST`, `n = 150`, matched `L*` + 95% CIs) | `examples/biomedical_luminance_floor.py` | [README.md](README.md), [docs/biomedical_validation.md](docs/biomedical_validation.md) |
+| Table 3 (5-split `v0.3.0+` stability & train-derived `PC2`) | `examples/multisplit_and_angle_ablation.py` | [README.md](README.md), [docs/biomedical_validation.md](docs/biomedical_validation.md) |
+| Companion Study 1 (PathMNIST / DermaMNIST classifier audit, 3 splits) | `examples/colour_reliance_audit.py --splits 3` | [docs/colour_reliance_audit.md](docs/colour_reliance_audit.md) |
+| Companion Study 2 (CAMELYON17-WILDS 5-hospital protocol, 43 patients, 3 folds, Reinhard & Macenko) | `examples/camelyon17_protocol.py --max-per-patient-label 20` | [docs/camelyon17_protocol.md](docs/camelyon17_protocol.md) |
 
 ---
 
