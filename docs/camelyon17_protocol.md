@@ -40,6 +40,8 @@ All confidence intervals use **patient-cluster bootstrapping** (`2,000` resample
 
 ## Stage 2 & 3: 3-Fold Balanced Accuracy & Patient-Cluster Bootstrap
 
+> **Methodological note on `owkin/phikon` under OOD stain shift:** On the two unseen hospitals, reducing chroma resolution to `32×32` alone (`Orig_32` vs. `Orig`) lowers `owkin/phikon` balanced accuracy by `11.5–14.8` points (`92.8% → 81.3%` on `OOD_Hosp1`; `91.9% → 77.1%` on `OOD_Hosp2`), compared with a `1.4`-point drop on `ID_test` (`95.3% → 93.9%`). Because `LuminanceFloor` also predicts chroma on a `32×32` grid, floor-based comparisons for `Phikon` on unseen hospitals are confounded by that resolution sensitivity. **For `Phikon`, grid-free `MeanTint` is the control to trust** — and `MeanTint < Gray` replicates the PathMNIST finding on a second dataset.
+
 ![CAMELYON17 MeanTint-Gray sign flip and Hospital 2 normaliser comparison](assets/fig_camelyon17_protocol.png)
 
 3-fold mean ± SD balanced accuracy (%) across `ID_test` (`26` pooled patients), `OOD_Hosp1` (`8` patients), and `OOD_Hosp2` (`9` patients):
@@ -65,15 +67,14 @@ All confidence intervals use **patient-cluster bootstrapping** (`2,000` resample
 
 ## Findings & Explicit Resolution of Earlier Anomalies
 
-1. **The `MeanTint − Gray` sign flip holds under patient-cluster bootstrapping across 26 unseen patients:**
-   - On `owkin/phikon`, applying a completely uniform, grid-free training-hospital pink tint (`MeanTint`) lowers balanced accuracy below pure `Grayscale` on `ID_test` (`−10.9% [−18.6, −4.0]`, 26 patients) and `OOD_Hosp1` (`−3.4% [−5.6, −1.6]`, 8 patients; `OOD_Hosp2` is `−2.2% [−6.7, +1.8]`, interval includes zero).
+1. **Replicated finding — `MeanTint < Gray` on `owkin/phikon` holds under patient-cluster bootstrapping:**
+   - Applying a uniform, grid-free training-hospital pink tint (`MeanTint`, zero `32×32` chroma downsampling) lowers `owkin/phikon` balanced accuracy below pure `Grayscale` on `ID_test` (`−10.9% [−18.6, −4.0]`, 26 patients) and `OOD_Hosp1` (`−3.4% [−5.6, −1.6]`, 8 patients; `OOD_Hosp2` is `−2.2% [−6.7, +1.8]`, interval includes zero). This replicates the PathMNIST finding on a second dataset.
    - Every other model shows the opposite sign: `MeanTint` outperforms `Grayscale` on `DINOv2-small` (`+5.0%` to `+8.4%`), `ResNet_StandardRGB` (`+23.6%` to `+24.0%`), and `ResNet_ColorJitter` (`+3.1%` to `+5.8%`). On `ResNet_StandardRGB`, almost all of `Floor − Gray` (`+24.1` to `+26.2` pts) is already captured by uniform `MeanTint − Gray` (`+23.6` to `+24.0` pts), isolating unfamiliarity with neutral grey rather than spatially predicted chroma.
+   - Because `Orig_32` alone costs `Phikon` `11.5–14.8` points on `OOD_Hosp1`/`OOD_Hosp2`, `MeanTint` (not `32×32` `LuminanceFloor`) is the reliable control for `Phikon` under stain shift.
 2. **Comparison against `Reinhard_Lab` and `Macenko` — and correction of the earlier ResNet jump:**
    - With all 43 patients, 3 folds, and a stronger `32→256` ResNet (`ID = 82.1%`), `ResNet_StandardRGB` reaches `70.8 ± 13.0%` on `OOD_Hosp2` original RGB vs. `72.5 ± 3.5%` on `LuminanceFloor` (patient CI for `Floor − Orig = −3.4% [−8.8, +1.2]`, includes zero). The large `+21` point jump seen in the earlier single-split prototype was a property of the weaker `74%` CNN, not a general gain over original RGB — though `LuminanceFloor` sharply reduced fold-to-fold variance (`±3.5%` vs. `±13.0%`).
    - Per-tile `Reinhard_Lab` degrades both ResNets severely (`36–58%`) because matching per-tile `L*` mean/std distorts cellular brightness contrast; `Macenko` avoids that failure (`64.5–73.8%` on ResNets; `85.8–88.5%` on `Phikon`). On `OOD_Hosp2`, `LuminanceFloor` slightly exceeds `Macenko` on `DINOv2-small` (`+4.4% [+2.1, +7.5]`) and matches `Macenko` within patient CIs on `Phikon` and both ResNets. Neither `Macenko`, `Reinhard_Lab`, nor `LuminanceFloor` outperforms `Orig_full` on `Phikon` (`91.9%`).
-3. **Diagnosis of the `BlurredL_RealChroma` anomaly (`75.8–81.1%` on Hospital 2 vs. `40.6%` on ID):**
+3. **Working hypothesis for the `BlurredL_RealChroma` anomaly (`75.8–81.1%` on Hospital 2 vs. `40.6%` on ID):**
    - On `Phikon` and `DINOv2`, blurring `L*` collapses tumor recall to `0–15%` (`R0 = 97–100%`), yielding chance balanced accuracy (`49–58%`) — consistent with reliance on cellular morphology.
    - On `ResNet_ColorJitter` `ID_test`, blurring `L*` similarly collapses tumor recall (`R0 = 77%`, `R1 = 4%`, bal = `40.6%`).
-   - On `OOD_Hosp2`, both ResNets jump to `75.8–81.1%` (`R0 = 63–66%`, `R1 = 89–96%`) because Hospital 2 has by far the strongest global class separation in low-frequency lightness and chroma (`ΔL = −5.8`, `Δa = +7.0`, `Δb = −8.0`; Stage 1 table above). Blurring `L*` strips Hospital 2's out-of-distribution sharp violet nuclear edges while preserving that coarse darkness/saturation contrast, which aligns with the CNNs' low-frequency filters.
-4. **Open caveat on `Orig_32` for `Phikon` on OOD hospitals:**
-   - On `96×96` patches upsampled to `224×224`, `Phikon` drops from `Orig_full` to `Orig_32` on `OOD_Hosp1` (`92.8% → 81.3%`) and `OOD_Hosp2` (`91.9% → 77.1%`), unlike `ID_test` (`95.3% → 93.9%`). This indicates sensitivity to `32×32` chroma smoothing under stain shift and makes `MeanTint` (zero `32×32` downsampling) the cleaner control for isolating plausible-colour override in `Phikon`.
+   - On `OOD_Hosp2`, both ResNets jump to `75.8–81.1%` (`R0 = 63–66%`, `R1 = 89–96%`). This pattern is consistent with a low-frequency contrast hypothesis: Hospital 2 has the strongest global class separation in lightness and chroma (`ΔL = −5.8`, `Δa = +7.0`, `Δb = −8.0`; Stage 1 table above), so blurring `L*` removes sharp out-of-distribution nuclear edges while leaving that coarse darkness and saturation contrast intact. That mechanism has not been directly tested here.

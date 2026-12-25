@@ -42,9 +42,9 @@ Observations:
 
 ---
 
-## Experiment 3 — `LuminanceFloor` on `DermaMNIST` & `PathMNIST` (`128×128`, `n = 150` each)
+## Experiment 3 — `LuminanceFloor` on `DermaMNIST` & `PathMNIST` (`128×128`, `seed = 0`, `n = 150` each)
 
-Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_luminance_floor.py) (`500` train / `150` test per modality; pure-NumPy dual-form `LuminanceFloor` fits in ~6.5–6.8 s on CPU).
+Script: [`examples/biomedical_luminance_floor.py`](../examples/biomedical_luminance_floor.py) (`500` train / `150` test per modality; pure-NumPy dual-form `LuminanceFloor` fits in ~6.5–6.8 s on CPU). *Note: `seed = 0` is a single split whose PathMNIST floor errors (`4.43`, `9.7°`) sit slightly below the 5-split averages in Experiment 4 (`4.91 ± 0.27`, `11.9° ± 1.3°`), which are the more representative headline figures.*
 
 - `DermaMNIST` (7-class dermoscopy): `LuminanceFloor` 5-fold OOF $R^2$ is `+0.343` on `a*` and `+0.212` on `b*`. `SemanticFloor` 11-way palette chromatic `r = 0.138`.
 - `PathMNIST` (9-class H&E colon histopathology): `LuminanceFloor` 5-fold OOF $R^2$ is `+0.595` on `a*` and `+0.336` on `b*`. `SemanticFloor` 11-way palette chromatic `r = 0.894` (tissue labels strongly predict colour mix, though not spatial placement).
