@@ -91,15 +91,14 @@ def plot_layer_probe_curves(results: dict, out_path: Path):
             ax.plot(xs, means, **st)
             ax.fill_between(xs, means - stds, means + stds, color=st["color"], alpha=0.10, linewidth=0)
 
-        # Mark the LASTING crossover: first block k* from which Gray > MeanTint
-        # holds for every remaining block k*..n_blk (none if Gray <= MT at final block)
-        g_arr = np.array(r["mean_acc"]["Grayscale"])
-        m_arr = np.array(r["mean_acc"]["MeanTint"])
-        diff = g_arr - m_arr
+        # Mark the LASTING 95%-CI separation: first block k* from which the
+        # paired bootstrap 95% CI for (MeanTint - Grayscale) stays strictly < 0
+        # for every remaining block k*..n_blk (none if final block CI includes 0)
+        ci_arr = r["mt_minus_gray_ci"]  # list of [diff, lo, hi]
         cross_idx = None
-        if diff[-1] > 0:
+        if ci_arr[-1][2] < 0:
             k_star = n_blk - 1
-            while k_star > 0 and diff[k_star - 1] > 0:
+            while k_star > 0 and ci_arr[k_star - 1][2] < 0:
                 k_star -= 1
             if k_star > 0:
                 cross_idx = k_star + 1
@@ -107,18 +106,23 @@ def plot_layer_probe_curves(results: dict, out_path: Path):
             ax.axvline(cross_idx, color="#dc2626", ls=":", lw=1.2, alpha=0.65)
             x_txt = cross_idx + (0.6 if n_blk == 24 else 0.35)
             ha = "left"
-            if cross_idx > 0.72 * n_blk:
+            if cross_idx > 0.50 * n_blk:
                 x_txt = cross_idx - (0.6 if n_blk == 24 else 0.35)
                 ha = "right"
+            lbl_txt = (
+                f"Gray > MT (95% CI)\nat blk {cross_idx}"
+                if cross_idx == n_blk
+                else f"Gray > MT (95% CI)\nfrom blk {cross_idx}"
+            )
             ax.text(
                 x_txt,
                 21.0,
-                f"Lasting Gray > MT\nfrom blk {cross_idx}",
-                fontsize=7.6,
+                lbl_txt,
+                fontsize=7.4,
                 color="#991b1b",
                 va="bottom",
                 ha=ha,
-                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.82),
+                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.84),
             )
 
         dom_tag = "Pathology" if r["domain"] == "Pathology" else "Natural"
