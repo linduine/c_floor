@@ -74,7 +74,7 @@ def load_breakhis(zip_path: Path, mag: str = "200", max_per_patient: int = 15, s
             sub, yr, sid, m = parts[0], parts[1], parts[2], parts[3]
             if m != mag or sub not in S2I:
                 continue
-            pat = f"{sub}_{yr}-{sid}"
+            pat = f"{yr}-{sid}"
             mal = 1 if "_M_" in sub else 0
             by_pat.setdefault(pat, []).append((n, S2I[sub], mal))
 
@@ -97,12 +97,16 @@ def load_breakhis(zip_path: Path, mag: str = "200", max_per_patient: int = 15, s
 
 
 def make_3_stratified_patient_folds(y8: np.ndarray, patients: np.ndarray) -> list[set[str]]:
+    """Assign each unique patient ID (81 total) to exactly one of 3 folds, stratified by primary subtype."""
     folds = [set(), set(), set()]
+    assigned: set[str] = set()
     for s in range(len(SUBTYPES)):
-        ps = sorted(set(patients[y8 == s].tolist()))
+        ps = [p for p in sorted(set(patients[y8 == s].tolist())) if p not in assigned]
         for idx, p in enumerate(ps):
             folds[idx % 3].add(p)
+            assigned.add(p)
     assert not (folds[0] & folds[1]) and not (folds[0] & folds[2]) and not (folds[1] & folds[2])
+    assert len(assigned) == len(np.unique(patients))
     return folds
 
 
@@ -164,8 +168,8 @@ def plot_summary(results: dict, out_path: Path):
     y_pos = np.arange(len(keys))
 
     for ax, tkey, title, xlims in [
-        (axes[0], "eight_class", "BreakHis 8-Class Histological Subtypes\nMeanTint − Grayscale [82-patient 95% CI]", (-18, 22)),
-        (axes[1], "two_class", "BreakHis 2-Class Benign vs. Malignant\nMeanTint − Grayscale [82-patient 95% CI]", (-34, 22)),
+        (axes[0], "eight_class", "BreakHis 8-Class Histological Subtypes\nMeanTint − Grayscale [81-patient 95% CI]", (-18, 22)),
+        (axes[1], "two_class", "BreakHis 2-Class Benign vs. Malignant\nMeanTint − Grayscale [81-patient 95% CI]", (-34, 22)),
     ]:
         ax.axvline(0, color="#111827", linestyle="--", linewidth=1.0, alpha=0.7)
         for i, k in enumerate(keys):
@@ -186,7 +190,7 @@ def plot_summary(results: dict, out_path: Path):
         ax.spines["right"].set_visible(False)
     axes[0].invert_yaxis()
 
-    plt.suptitle("Second Multi-Class H&E Dataset: BreakHis 200× (Unnormalised Breast H&E, 82 Patients, 3 Disjoint Folds)", fontsize=11.8, y=0.99)
+    plt.suptitle("Second Multi-Class H&E Dataset: BreakHis 200× (Unnormalised Breast H&E, 81 Patients, 3 Disjoint Folds)", fontsize=11.8, y=0.99)
     plt.tight_layout(rect=[0, 0, 1, 0.94])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(out_path, dpi=160, bbox_inches="tight")
@@ -251,20 +255,32 @@ def main():
         cos_mt = mean_cosine_sim(emb_orig, emb_mt)
         cos_gr = mean_cosine_sim(emb_orig, emb_gray)
 
+        # Precompute leak-free fold-specific MeanTint embeddings for each fold's training set once (reused for 8-cls & 2-cls)
+        fold_mt_tr_embs = []
+        for fi, fp in enumerate(folds):
+            val_m = np.isin(pats, list(fp))
+            tr_m = ~val_m
+            tr_labs = np.stack([to_lab(im).mean(axis=(0, 1)) for im in imgs[tr_m]])
+            ma, mb = float(tr_labs[:, 1].mean()), float(tr_labs[:, 2].mean())
+            fold_mt_tr_embs.append(enc.encode(make_meantint_batch(imgs[tr_m], ma, mb), batch_size=bs))
+
         res_m = {"spec": spec, "cos_sim_to_orig": {"MeanTint": round(cos_mt, 4), "Grayscale": round(cos_gr, 4)}}
         for tname, y_all, n_cls in (("eight_class", y8, 8), ("two_class", y2, 2)):
-            oof = {c: np.empty(len(imgs), dtype=np.int64) for c in ("Orig", "MeanTint", "Grayscale", "GrayProbe")}
-            fold_ba = {c: [] for c in ("Orig", "MeanTint", "Grayscale", "GrayProbe")}
+            oof = {c: np.empty(len(imgs), dtype=np.int64) for c in ("Orig", "MeanTint", "Grayscale", "GrayProbe", "MeanTintProbe")}
+            fold_ba = {c: [] for c in ("Orig", "MeanTint", "Grayscale", "GrayProbe", "MeanTintProbe")}
             for fi, fp in enumerate(folds):
                 val_m = np.isin(pats, list(fp))
                 tr_m = ~val_m
                 W, b, mu, sd = fit_multiclass_l2_logreg(emb_orig[tr_m], y_all[tr_m], n_cls, seed=fi)
                 Wg, bg, mug, sdg = fit_multiclass_l2_logreg(emb_gray[tr_m], y_all[tr_m], n_cls, seed=fi)
+                # 100% leak-free symmetric control: probe refitted on fold-tinted training images
+                Wm, bm, mum, sdm = fit_multiclass_l2_logreg(fold_mt_tr_embs[fi], y_all[tr_m], n_cls, seed=fi)
                 for cname, Z, (Ww, bb, mm, ss) in [
                     ("Orig", emb_orig[val_m], (W, b, mu, sd)),
                     ("MeanTint", emb_mt[val_m], (W, b, mu, sd)),
                     ("Grayscale", emb_gray[val_m], (W, b, mu, sd)),
                     ("GrayProbe", emb_gray[val_m], (Wg, bg, mug, sdg)),
+                    ("MeanTintProbe", emb_mt[val_m], (Wm, bm, mum, sdm)),
                 ]:
                     p = (((Z - mm) / ss) @ Ww + bb).argmax(1)
                     oof[cname][val_m] = p
@@ -272,17 +288,24 @@ def main():
 
             ci_mt_gr = patient_cluster_boot_mc_diff(y_all, pats, oof["MeanTint"], oof["Grayscale"], n_cls, n_boot=2000, seed=0)
             ci_orig_gr = patient_cluster_boot_mc_diff(y_all, pats, oof["Orig"], oof["Grayscale"], n_cls, n_boot=2000, seed=1)
+            recalls = {}
+            if n_cls == 2:
+                for cname in oof:
+                    r0 = float((oof[cname][y_all == 0] == 0).mean()) * 100.0
+                    r1 = float((oof[cname][y_all == 1] == 1).mean()) * 100.0
+                    recalls[cname] = [round(r0, 1), round(r1, 1)]
             res_m[tname] = {
                 "oof_bal_acc": {c: round(bal_acc_mc(y_all, oof[c], n_cls), 2) for c in oof},
+                "recalls_benign_malig": recalls,
                 "fold_mean_sd": {c: {"mean": round(float(np.mean(fold_ba[c])), 2), "sd": round(float(np.std(fold_ba[c])), 2)} for c in fold_ba},
                 "MT_minus_Gray_pat_ci": ci_mt_gr,
                 "Orig_minus_Gray_pat_ci": ci_orig_gr,
             }
             ob = res_m[tname]["oof_bal_acc"]
+            rec_str = f" | R0/R1: Orig={recalls['Orig']}, MT={recalls['MeanTint']}, Gray={recalls['Grayscale']}, MTProbe={recalls['MeanTintProbe']}" if recalls else ""
             print(
-                f"  [{tname:11s}] Orig={ob['Orig']:.1f}% | MT={ob['MeanTint']:.1f}% | Gray={ob['Grayscale']:.1f}% | GP={ob['GrayProbe']:.1f}% | "
-                f"MT-Gray={ci_mt_gr['diff']:+.1f}% [{ci_mt_gr['ci_low']:+.1f}, {ci_mt_gr['ci_high']:+.1f}] ({ci_mt_gr['n_patients']}p) | "
-                f"cos(MT)={cos_mt:.3f} vs cos(Gray)={cos_gr:.3f}",
+                f"  [{tname:11s}] Orig={ob['Orig']:.1f}% | MT={ob['MeanTint']:.1f}% | Gray={ob['Grayscale']:.1f}% | GP={ob['GrayProbe']:.1f}% | MTProbe={ob['MeanTintProbe']:.1f}% | "
+                f"MT-Gray={ci_mt_gr['diff']:+.1f}% [{ci_mt_gr['ci_low']:+.1f}, {ci_mt_gr['ci_high']:+.1f}] ({ci_mt_gr['n_patients']}p){rec_str}",
                 flush=True,
             )
         results[k] = res_m

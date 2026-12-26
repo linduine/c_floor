@@ -9,7 +9,7 @@ training images (`seed = 0`, 600 train / 300 test, 9 classes) on `owkin/phikon`
   2. Frozen 2-Layer MLP Probe : 768 -> 256 -> LayerNorm -> GELU -> Dropout(0.2) -> 9
   3. Partial Fine-Tune (2 blks): Unfreezes the last 2 transformer blocks (blocks 10-11)
                                 + final LayerNorm + linear head, trained end-to-end
-                                with AdamW (lr=5e-5 on blocks, 1e-3 on head, 12 epochs)
+                                with AdamW (lr=5e-5 on blocks, 1e-3 on head, 10 epochs)
                                 using exact cached block-10 input tokens (zero
                                 approximation, mathematically identical to full
                                 backprop through blocks 10-11).
