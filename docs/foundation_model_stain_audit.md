@@ -1,23 +1,16 @@
-# Companion Study 3: Multi-Model Replication & Counterfactual Stain-Coupling Audit
+# Companion Study 3: Multi-Model Replication & Exploratory Stain Counterfactuals
+
+**Short answer:** Does `MeanTint < Grayscale` generalise across open H&E pathology foundation models? **Yes on PathMNIST** (all four pathology models drop below grayscale across three splits; neither natural-image model does), and **no on CAMELYON17-WILDS** (only `owkin/phikon` is clearly negative across patients; `Phikon-v2` and `Kaiko` have wide or mixed intervals, and `Lunit` goes the other way at `+4.2% [+2.3, +6.1]`).
 
 **Reproducible scripts:**
 - 6-model replication (PathMNIST 3 splits & CAMELYON17 43 patients): [`examples/foundation_model_meantint_audit.py`](../examples/foundation_model_meantint_audit.py)
-- 5-model stain-coupling & layer-by-layer depth audit (PathMNIST): [`examples/stain_coupling_counterfactual_audit.py`](../examples/stain_coupling_counterfactual_audit.py)
-
----
-
-## Question
-
-Companion Studies 1 and 2 showed that on `owkin/phikon`, replacing an H&E image's chroma with a grid-free uniform pink tint (`MeanTint`) lowered balanced accuracy below pure `Grayscale` on both PathMNIST and CAMELYON17-WILDS. Two follow-up questions remained:
-
-1. **Generalisation:** Is `MeanTint < Grayscale` specific to `Phikon` (ViT-B/16, iBOT), or does it appear across other H&E pathology foundation models from different labs and SSL objectives — and how do size-matched natural-image DINOv2 backbones behave?
-2. **Mechanism:** Does `MeanTint` hurt because it tints white glass/adipose pink, because it removes two-stain contrast, or because it violates the H&E morphology–stain coupling (purple-blue haematoxylin on nuclei vs. pink eosin on stroma/cytoplasm)? And at what transformer depth does the representation split occur?
+- Exploratory stain counterfactuals & layer geometry (PathMNIST, 1 split): [`examples/stain_coupling_counterfactual_audit.py`](../examples/stain_coupling_counterfactual_audit.py)
 
 ---
 
 ## Part 1: Six-Model Replication (`MeanTint` vs. `Grayscale`, Grid-Free Full-Resolution `L*`)
 
-We evaluated four open H&E pathology foundation models (`owkin/phikon` ViT-B/16 iBOT, `owkin/phikon-v2` ViT-L/16 DINOv2, `kaiko` ViT-B/16 DINOv2, `lunit` ViT-S/16 DINO) alongside two size-matched natural-image controls (`facebook/dinov2-base` ViT-B/14, `facebook/dinov2-small` ViT-S/14), using each model's declared native normalisation (`[0.5, 0.5, 0.5]` for `kaiko`; ImageNet mean/std for the others). Every condition preserves exact full-resolution `L*` with zero `32×32` downsampling.
+We evaluated four open H&E pathology foundation models (`owkin/phikon` ViT-B/16 iBOT, `owkin/phikon-v2` ViT-L/16 DINOv2, `kaiko` ViT-B/16 DINOv2, `lunit` ViT-S/16 DINO) alongside two size-matched natural-image controls (`facebook/dinov2-base` ViT-B/14, `facebook/dinov2-small` ViT-S/14), using each model's declared native normalisation (`[0.5, 0.5, 0.5]` for `kaiko`; ImageNet mean/std for the others). Linear probes are fitted on original RGB training images only, and mean `(a*, b*)` tints are fitted strictly on each training split. Every condition preserves exact full-resolution `L*` with zero `32×32` downsampling.
 
 - **PathMNIST:** 9 colorectal tissue classes, 3 independent stratified splits (`600` train / `300` test per split; pooled `n = 900` image-level bootstrap 95% CIs, `2,000` resamples).
 - **CAMELYON17-WILDS:** 43 distinct patients across 5 hospitals, 3 strictly patient-disjoint folds (`ID_test`: 26 pooled unseen training-hospital patients; `OOD_Hosp1`: 8 patients; `OOD_Hosp2`: 9 patients; 3-fold majority vote on OOD; patient-cluster bootstrap 95% CIs, `2,000` resamples).
@@ -33,22 +26,24 @@ We evaluated four open H&E pathology foundation models (`owkin/phikon` ViT-B/16 
 | `dinov2-base` (ViT-B/14) | Natural | 96.3 / 92.7 / 91.2 | +1.5 [−0.3, +3.3] | 0.930 vs 0.909 | +2.6 [−0.4, +5.6] | +1.9 [−1.2, +4.4] | +0.9 [−1.2, +2.8] | 0.935 vs 0.916 |
 | `dinov2-small` (ViT-S/14) | Natural | 96.0 / 92.4 / 92.6 | −0.1 [−1.6, +1.3] | 0.950 vs 0.905 | +5.0 [+1.3, +8.9] | +8.4 [+0.9, +15.9] | +7.8 [+3.6, +12.6] | 0.948 vs 0.909 |
 
-Observations:
-- **PathMNIST (9-class tissue typing):** All four independent H&E pathology models drop below `Grayscale` under `MeanTint` (every 95% CI excludes zero, from `−2.9` to `−9.9` points) and show lower final CLS cosine similarity to `Orig` under `MeanTint` than under `Grayscale`. Neither size-matched natural-image control drops below grayscale, and both show the opposite cosine ordering (`cos(MeanTint) > cos(Grayscale)`), ruling out backbone capacity as the explanation.
-- **CAMELYON17-WILDS (binary tumor vs. normal):** At the representation level, `Phikon`, `Phikon-v2`, and `Kaiko` all keep `cos(MeanTint) < cos(Grayscale)` across every hospital (for `Phikon-v2`: `0.425 vs 0.591` ID, `0.541 vs 0.585` Hosp 1, `0.263 vs 0.488` Hosp 2), whereas both natural `DINOv2` models keep `cos(MeanTint) > cos(Grayscale)` everywhere. At the accuracy level, `Phikon` shows clear negative patient-cluster CIs on `ID_test` (`−10.9%`) and `OOD_Hosp1` (`−3.4%`); `Phikon-v2` shows negative point estimates on `ID_test` (`−6.8%`) and `OOD_Hosp1` (`−4.4%`) with wider patient intervals that include zero; `Kaiko` is near zero on `ID_test`/`OOD_Hosp2` and positive on dark `OOD_Hosp1` (`+6.9%`, where `Kaiko`'s grayscale accuracy drops to `80.6%`); and `Lunit` is positive on `ID_test` (`+4.2%`).
+What Part 1 shows:
+- **PathMNIST (9-class tissue typing):** All four independent H&E pathology models score lower under `MeanTint` than under `Grayscale` (every 95% CI excludes zero, from `−2.9` to `−9.9` points), whereas neither size-matched natural-image control does (`+1.5% [−0.3, +3.3]` and `−0.1% [−1.6, +1.3]`).
+- **CAMELYON17-WILDS (binary tumor vs. normal):** The PathMNIST pattern does not replicate uniformly here. Only `Phikon` is clearly negative across patients (`−10.9% [−18.6, −4.0]` ID; `−3.4% [−5.6, −1.6]` Hosp 1). `Phikon-v2` leans negative on ID (`−6.8%`) and Hosp 1 (`−4.4%`) with wide patient intervals that include zero; `Kaiko` is near zero on ID (`−2.3%`) and Hosp 2 (`−2.6%`) and positive on dark Hosp 1 (`+6.9% [+0.6, +17.5]`); and `Lunit` goes the other way (`+4.2% [+2.3, +6.1]` ID).
 
 ---
 
-## Part 2: Counterfactual Stain-Physics Ladder & Layer-by-Layer Depth Curves
+## Part 2 (Exploratory): Stain Counterfactuals & Layer-by-Layer CLS Geometry
 
-To test *why* uniform pink hurts H&E pathology models relative to grayscale, we constructed six full-resolution (`224×224`, exact matched `L*`) counterfactuals on PathMNIST (`seed = 0`, `600` train / `300` test), fitting all stain parameters strictly on the training split:
+> **Exploratory note:** Part 2 runs on a single PathMNIST split (`seed = 0`, `n = 300` test tiles, 20 unadjusted comparisons across 5 models × 4 non-gray conditions) without pre-registered predictions. It is hypothesis-generating rather than a confirmatory test of mechanism.
+
+To probe which kinds of colour error hurt more than removing colour, we constructed six full-resolution (`224×224`, exact matched `L*`) counterfactuals with all stain parameters fitted strictly on the 600 training tiles:
 
 1. `Orig`: unmodified H&E.
-2. `SyntheticHE_from_L`: zero test colour; smooth 1-D empirical training-set lookup `L* → E[a*, b* | L*]` (bright glass/adipose stays neutral white, mid-tone stroma receives eosin pink, dark nuclei receive haematoxylin purple-blue).
+2. `SyntheticHE_from_L`: zero test colour; smooth 1-D empirical training-set lookup `L* → E[a*, b* | L*]` (neutral white background, pink mid-tones, purple-blue dark nuclei).
 3. `Grayscale`: exact `L*`, `a* = b* = 0`.
-4. `EosinOnly_from_L`: zero test colour; bright background stays pure white, all tissue optical density is painted along the training-set Macenko eosin vector (single-stain control isolating white-background preservation).
+4. `EosinOnly_from_L`: zero test colour; neutral white background preserved, tissue optical density painted along the training-set Macenko eosin vector.
 5. `MeanTint`: uniform training-set mean `(ā*, b̄*)` everywhere, including white background.
-6. `Macenko_SwappedHE`: crisp real H&E palette and neutral white background, with Macenko haematoxylin and eosin stain vectors swapped (eosin-pink nuclei, haematoxylin-purple stroma).
+6. `Macenko_SwappedHE`: real H&E palette and white background, with Macenko haematoxylin and eosin vectors swapped (pink nuclei, purple stroma).
 
 ![Full-resolution H&E stain-physics counterfactual strip](assets/stain_coupling_strip.png)
 
@@ -64,17 +59,16 @@ Balanced accuracy (`%`) and paired difference vs. `Grayscale` (`[95% bootstrap C
 | `lunit` (DINO, S) | 98.6 | 95.9 | 95.3 *(−0.6 [−2.2, +0.9])* | 93.3 *(−2.7 [−5.6, +0.1])* | 95.3 *(−0.6 [−3.0, +1.6])* | 85.8 *(−10.1 [−14.0, −6.4])* |
 | `dinov2-base` (Natural, B) | 97.0 | 91.1 | 93.9 *(+2.7 [−0.4, +5.9])* | 94.5 *(+3.4 [+0.3, +6.4])* | 93.5 *(+2.3 [−1.2, +5.8])* | 89.2 *(−1.9 [−5.3, +1.3])* |
 
-Key findings from Part 2:
-1. **Pink background is not the cause:** Preserving pure white glass/adipose in `EosinOnly_from_L` produces drops as large or larger than `MeanTint` on `Phikon` (`−9.9%`), `Phikon-v2` (`−8.5%`), and `Kaiko` (`−8.0%`), while improving natural `DINOv2-base` (`+3.4% [+0.3, +6.4]`).
-2. **Inverting H&E morphology–stain coupling breaks all four pathology FMs, not natural `DINOv2-base`:** Swapping haematoxylin and eosin (`Macenko_SwappedHE`) drops every pathology model sharply below `Grayscale` (`−7.7%` to `−26.6%`), while `DINOv2-base` sits within noise of `Grayscale` (`−1.9% [−5.3, +1.3]`).
-3. **Even physically valid lightness-only H&E (`SyntheticHE_from_L`) can fall below `Grayscale`:** `SyntheticHE_from_L` still lowers `Phikon` (`−8.3%`) and `Kaiko` (`−4.7%`) below `Grayscale` (on `Phikon-v2` it narrows to `−2.6% [−5.5, +0.2]`), showing that predicting plausible two-stain H&E colour solely from lightness `L*` can still hurt H&E foundation models relative to grayscale.
-4. **Mid-network depth crossover (`~33%` depth) inside pathology FMs:** Extracting intermediate CLS tokens across all transformer blocks shows that `Grayscale` starts *farthest* from `Orig` in Block 1 (`Phikon`: `0.962`; `Phikon-v2`: `0.877`), then crosses above `MeanTint`, `EosinOnly_from_L`, and `Macenko_SwappedHE` at **Block 4/12** in `Phikon` and **Block 7–8/24** in `Phikon-v2` (where `Grayscale` actively climbs upward from `0.80` at Block 4 to `0.87` at Block 14 before descending to `0.68`, while the three biologically broken stains diverge to `0.55–0.59`). Size-matched natural `DINOv2-base` exhibits no crossover (`Grayscale` remains the lowest curve from Block 1 through Block 12).
+What Part 2 suggests — and what it does not show:
+1. **Inaccurate colour is generally worse than no colour on PathMNIST:** Across the pathology models, every synthetic colour condition tends to score at or below `Grayscale`, whereas natural `DINOv2-base` scores at or above `Grayscale` on `SyntheticHE_from_L`, `EosinOnly_from_L`, and `MeanTint`. Preserving a white background (`EosinOnly_from_L`) does not remove the drop (`−8.0%` to `−9.9%` in `Phikon`, `Phikon-v2`, `Kaiko`).
+2. **A pure "stain-coupling" explanation is only partially supported:** Swapping H↔E (`Macenko_SwappedHE`) produces the largest drop in three models (`Phikon −26.6%`, `Kaiko −15.6%`, `Lunit −10.1%`), but in `Phikon-v2` (`−7.7%`) it sits level with `EosinOnly_from_L` (`−8.5%`) and `MeanTint` (`−6.0%`). Moreover, a physically valid lightness-only H&E colouring (`SyntheticHE_from_L`) still falls below `Grayscale` in `Phikon` (`−8.3%`) and `Kaiko` (`−4.7%`), which a pure stain-coupling account would not predict.
+3. **CLS cosine similarity describes geometry only and does not track accuracy:** In Panels C and D, `Grayscale` starts lowest at Block 1 and crosses above `MeanTint`, `EosinOnly_from_L`, and `Macenko_SwappedHE` at Block 4/12 (`Phikon`) and Block 7–8/24 (`Phikon-v2`), whereas `DINOv2-base` shows no crossover. However, `SyntheticHE_from_L` stays closer to `Orig` in CLS cosine similarity than `Grayscale` at *every* block of `Phikon` (and `Phikon-v2`), yet still scores `8.3` points lower than `Grayscale` on `Phikon`. Thus, isotropic CLS cosine similarity cannot explain the linear-probe accuracy drops.
 
 ---
 
 ## Scope & Limitations
 
-- **Grayscale of stained slides ≠ unstained brightfield tissue:** Chemical H&E staining creates the physical lightness contrast (`L*`) present in `Grayscale`; these results address how H&E foundation models handle colour perturbations when sharp morphology is already present (e.g., grayscale H&E or label-free optical modalities providing nuclear contrast), not whether physical contrast can be omitted.
-- **Frozen linear probes:** All evaluations audit frozen backbone CLS representations with L2 linear probes rather than end-to-end fine-tuning.
-- **Single split for Part 2:** The 6-condition stain-coupling ladder and layer curves were run on PathMNIST `seed = 0` (`n = 300`, tile-level bootstrap CIs); Part 1 uses 3 splits on PathMNIST and 43 patients (3 folds, patient-cluster CIs) on CAMELYON17.
-- **Internal localisation scope:** Layer-by-layer CLS cosine curves identify *at which depth* the representation divergence occurs, but do not yet localize individual attention heads or MLP channels via causal activation patching.
+- **One dataset carries the 4-model headline:** PathMNIST tiles are stain-normalised and several of its 9 tissue classes differ strongly in colour (`SemanticFloor` palette `r = 0.894`). Because CAMELYON17 does not replicate the effect across all four pathology models, the clean PathMNIST separation may belong to properties of PathMNIST (multi-class tissue colour differences and stain normalisation) as much as to the models themselves, and needs testing on a second multi-class H&E dataset.
+- **Part 2 is exploratory:** Single split (`seed = 0`, `n = 300`), 20 unadjusted comparisons, and post-hoc hypotheses.
+- **Grayscale of stained slides ≠ unstained brightfield tissue:** Chemical H&E staining creates the physical lightness contrast (`L*`) preserved in `Grayscale`.
+- **Frozen linear probes:** All evaluations audit frozen CLS embeddings with L2 linear probes rather than end-to-end fine-tuning.
