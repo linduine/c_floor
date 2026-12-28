@@ -12,8 +12,10 @@ Design notes carried over from ``color-real-or-inferred``:
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
-from skimage.color import deltaE_ciede2000, rgb2lab
+from skimage.color import deltaE_ciede2000, lab2rgb, rgb2lab
 
 # Each axis supports a painter-style binary family split (below vs. above Otsu).
 CHANNELS: dict[str, str] = {
@@ -76,6 +78,17 @@ def linear_to_srgb(linear: np.ndarray) -> np.ndarray:
 def to_lab(rgb: np.ndarray) -> np.ndarray:
     """Convert ``(..., 3)`` sRGB in [0, 1] or [0, 255] to CIELAB."""
     return rgb2lab(as_float_rgb(rgb))
+
+
+def lab_to_rgb(lab: np.ndarray) -> np.ndarray:
+    """Convert ``(..., 3)`` CIELAB to float64 sRGB clipped to [0, 1]."""
+    arr = np.asarray(lab, dtype=np.float64)
+    if arr.ndim < 1 or arr.shape[-1] != 3:
+        raise ValueError(f"expected last axis of length 3 (Lab), got shape {arr.shape}")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        rgb = lab2rgb(arr)
+    return np.clip(rgb, 0.0, 1.0)
 
 
 def fields_from_lab(lab: np.ndarray, warm_angle: float = WARM_ANGLE) -> dict[str, np.ndarray]:

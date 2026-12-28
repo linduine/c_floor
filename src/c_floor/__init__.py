@@ -13,6 +13,7 @@ from .color import (
     delta_e,
     fields_from_lab,
     hue_error,
+    lab_to_rgb,
     linear_to_srgb,
     luma,
     luminance_histogram,
@@ -21,7 +22,7 @@ from .color import (
     srgb_to_linear,
     to_lab,
 )
-from .controls import box_blur, mismatched_baseline, retone
+from .controls import box_blur, fit_mean_tint, grayscale, mean_tint, mismatched_baseline, retone
 from .evaluate import evaluate_families, evaluate_histograms, extract_family_masks
 from .families import (
     DEFAULT_GRID,
@@ -61,7 +62,7 @@ from .metrics import (
     vw_corr,
 )
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"
 
 __all__ = [
     "__version__",
@@ -99,14 +100,18 @@ __all__ = [
     "family_swatch",
     "field_grid",
     "fields_from_lab",
+    "fit_mean_tint",
     "fit_ridge",
+    "grayscale",
     "hist_key",
     "hue_error",
     "iou_matrix",
     "key_range",
+    "lab_to_rgb",
     "linear_to_srgb",
     "luma",
     "luminance_histogram",
+    "mean_tint",
     "mismatched_baseline",
     "otsu_mask",
     "paint_from_boxes",

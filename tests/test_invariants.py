@@ -498,5 +498,48 @@ def test_luminance_floor_paired_unstained_target_images():
         LuminanceFloor(grid_size=8, cv=2).fit(unstained_2d[:10], target_images=imgs[:8])
 
 
+def test_lab_to_rgb_and_tint_controls():
+    imgs_list = _synthetic_images(6, size=32, seed=11)
+    imgs = np.stack(imgs_list, axis=0)
+    # Round-trip accuracy on float sRGB
+    im0 = imgs[0]
+    rt = c_floor.lab_to_rgb(c_floor.to_lab(im0))
+    assert rt.shape == im0.shape and rt.dtype == np.float64
+    assert float(np.max(np.abs(rt - im0))) < 1e-5
+
+    # Exact-L* grayscale: a* = b* = 0, L* preserved, single & batch match
+    gr0 = c_floor.grayscale(im0)
+    gr_batch = c_floor.grayscale(imgs)
+    assert gr0.shape == im0.shape and gr_batch.shape == imgs.shape
+    assert np.allclose(gr0, gr_batch[0])
+    lab_orig = c_floor.to_lab(im0)
+    lab_gr = c_floor.to_lab(gr0)
+    assert float(np.max(np.abs(lab_gr[..., 0] - lab_orig[..., 0]))) < 1e-3
+    assert float(np.max(np.abs(lab_gr[..., 1:3]))) < 1e-3
+
+    # fit_mean_tint strictly on train images (accepts 4D array or list)
+    ma_arr, mb_arr = c_floor.fit_mean_tint(imgs[:4])
+    ma_lst, mb_lst = c_floor.fit_mean_tint(imgs_list[:4])
+    assert ma_arr == pytest.approx(ma_lst) and mb_arr == pytest.approx(mb_lst)
+    with pytest.raises(ValueError):
+        c_floor.fit_mean_tint([])
+
+    # mean_tint preserves L* on interior pixels and applies uniform (mean_a, mean_b)
+    mid_patch = np.full((16, 16, 3), 0.55, dtype=np.float64)
+    mt_mid = c_floor.mean_tint(mid_patch, 18.0, -10.0)
+    lab_mt_mid = c_floor.to_lab(mt_mid)
+    assert float(np.max(np.abs(lab_mt_mid[..., 0] - c_floor.to_lab(mid_patch)[..., 0]))) < 1e-3
+    assert float(np.mean(lab_mt_mid[..., 1])) == pytest.approx(18.0, abs=1e-2)
+    assert float(np.mean(lab_mt_mid[..., 2])) == pytest.approx(-10.0, abs=1e-2)
+    assert float(np.max(np.std(lab_mt_mid[..., 1:3], axis=(0, 1)))) < 1e-4
+
+    # Batch mean_tint matches single-image mean_tint and uint8 input
+    mt_batch = c_floor.mean_tint(imgs[4:], ma_arr, mb_arr)
+    mt_single_u8 = c_floor.mean_tint((imgs[4] * 255).round().astype(np.uint8), ma_arr, mb_arr)
+    assert mt_batch.shape == (2, 32, 32, 3)
+    assert float(np.max(np.abs(mt_batch[0] - mt_single_u8))) < 0.01
+
+
+
 
 
