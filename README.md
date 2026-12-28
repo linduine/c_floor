@@ -55,12 +55,12 @@ plot_family_comparison(
 
 For label-only baselines (palette histograms or spatial masks), use `c_floor.SemanticFloor().fit(X_train, images=train_images)` with `predict_histograms()` / `predict_masks()`, and pair with `c_floor.delta_e()` and `c_floor.hue_error()` for perceptual colour distance and hue error.
 
-For auditing a downstream RGB classifier with exact-`L*` counterfactuals (`MeanTint` vs. `Grayscale`; see [`examples/meantint_vs_grayscale_control.py`](examples/meantint_vs_grayscale_control.py)):
+For auditing a downstream RGB classifier with matched-`L*` counterfactuals (`MeanTint` vs. `Grayscale`; see [`examples/meantint_vs_grayscale_control.py`](examples/meantint_vs_grayscale_control.py)):
 
 ```python
 mean_a, mean_b = c_floor.fit_mean_tint(train_images)       # fit strictly on train split
 test_gray = c_floor.grayscale(test_images)                 # exact L*, a* = b* = 0
-test_tint = c_floor.mean_tint(test_images, mean_a, mean_b) # exact L*, uniform train tint
+test_tint = c_floor.mean_tint(test_images, mean_a, mean_b) # exact L* within sRGB gamut
 ```
 
 For local development with plots and tests: `git clone https://github.com/linduine/c_floor.git && cd c_floor && pip install -e ".[viz,dev]" && pytest -v`.
@@ -152,7 +152,7 @@ On DermaMNIST, `TAESD` clears `LuminanceFloor` on all four chromatic axes (every
 3. **Zero-colour floors (`floor.py`):** Both baselines use closed-form ridge regression (`fit_ridge`) with **5-fold cross-validation** (`cv=5`, fold-internal standardisation, exact dual `n × n` Gram eigendecomposition when `p > n`) and a **low-$R^2$ variance-calibration guard** (rescaling predictions only when out-of-fold variance-weighted $R^2 \ge 0.05$, or configurable via `calibrate_variance=False`):
    - `SemanticFloor`: fits from annotations or class labels alone (zero test pixels), predicting both **11-way basic-colour palette histograms** (`predict_histograms()`, `color_histogram()`, `evaluate_histograms()`) and **spatial `grid_size × grid_size` masks** (`predict_masks()`).
    - `LuminanceFloor`: extracts `L*` lightness grids, Sobel edge magnitude, and 11-bin `L*` histogram statistics (`2,061` grayscale features at `grid_size = 32`) to predict coarse CIELAB `(a*, b*)` maps, masks, and split gaps with zero test chroma access.
-4. **Perceptual & falsification diagnostics (`color.py`, `controls.py`):** CIEDE2000 ($\Delta E_{00}$), `lab_to_rgb`, symmetric chroma-weighted `hue_error` (assigning a `90°` random-hue penalty when exactly one side is achromatic to avoid the `atan2(0, 0) = 0°` red bias), exact-`L*` `grayscale` / `fit_mean_tint` / `mean_tint` counterfactuals, `box_blur` and `retone` controls, parameter-stamped `.npz` caches, and image-level bootstrap CIs.
+4. **Perceptual & falsification diagnostics (`color.py`, `controls.py`):** CIEDE2000 ($\Delta E_{00}$), `lab_to_rgb`, symmetric chroma-weighted `hue_error` (assigning a `90°` random-hue penalty when exactly one side is achromatic to avoid the `atan2(0, 0) = 0°` red bias), matched-`L*` `grayscale` / `fit_mean_tint` / `mean_tint` counterfactuals (`L*` exact within the sRGB gamut), `box_blur` and `retone` controls, parameter-stamped `.npz` caches, and image-level bootstrap CIs.
 
 ---
 

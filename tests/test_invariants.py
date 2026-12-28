@@ -539,6 +539,14 @@ def test_lab_to_rgb_and_tint_controls():
     assert mt_batch.shape == (2, 32, 32, 3)
     assert float(np.max(np.abs(mt_batch[0] - mt_single_u8))) < 0.01
 
+    # Near-white pixels (L* ~ 98) under H&E pink clip gracefully inside [0, 1] sRGB
+    bright = np.full((8, 8, 3), 0.98, dtype=np.float64)
+    mt_bright = c_floor.mean_tint(bright, 18.0, -10.0)
+    assert float(mt_bright.min()) >= 0.0 and float(mt_bright.max()) <= 1.0
+    # Grayscale stays exact even at L* ~ 98
+    gr_bright = c_floor.grayscale(bright)
+    assert float(np.max(np.abs(c_floor.to_lab(gr_bright)[..., 0] - c_floor.to_lab(bright)[..., 0]))) < 1e-3
+
 
 
 

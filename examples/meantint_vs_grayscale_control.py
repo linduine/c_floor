@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Minimal example: auditing a classifier with c_floor's exact-L* MeanTint vs. Grayscale controls.
+"""Minimal example: auditing a classifier with c_floor's MeanTint vs. Grayscale controls.
 
 Demonstrates the counterfactual protocol built into `c_floor.controls` with zero external
 downloads:
   1. Fit `(mean_a, mean_b) = c_floor.fit_mean_tint(train_imgs)` strictly on the training split.
-  2. Build exact-L* `c_floor.grayscale(test_imgs)` and `c_floor.mean_tint(test_imgs, mean_a, mean_b)`.
+  2. Build matched-L* `c_floor.grayscale(test_imgs)` (exact L*) and
+     `c_floor.mean_tint(test_imgs, mean_a, mean_b)` (exact L* within the sRGB gamut).
   3. Evaluate an RGB-trained classifier on `Orig`, `Grayscale`, and `MeanTint`, alongside
      refitted `GrayProbe` and `MeanTintProbe` controls to separate boundary shift from
      loss of luminance/structural information.

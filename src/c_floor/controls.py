@@ -95,11 +95,16 @@ def fit_mean_tint(images_rgb: np.ndarray | Sequence[np.ndarray]) -> tuple[float,
 
 
 def mean_tint(image_rgb: np.ndarray, mean_a: float, mean_b: float) -> np.ndarray:
-    """Exact-lightness uniform plausible-tint counterfactual (matched ``L*``, uniform ``(mean_a, mean_b)``).
+    """Uniform plausible-tint counterfactual (matched ``L*`` within the sRGB gamut).
 
-    Replaces all image-specific colour with a single dataset-mean chromaticity while keeping
-    full-resolution ``L*`` unchanged. Comparing a classifier on ``mean_tint`` versus
-    :func:`grayscale` separates unfamiliarity with neutral grey from plausible-colour shift.
+    Replaces all image-specific colour with a single dataset-mean chromaticity
+    ``(mean_a, mean_b)`` while keeping full-resolution ``L*`` exact wherever
+    ``(L*, mean_a, mean_b)`` lies inside the sRGB gamut. Very bright or very dark
+    pixels near the gamut boundary (e.g. white glass background above ``L* ~ 93``
+    under a strong pink H&E tint) are clipped to ``[0, 1]`` sRGB, which slightly
+    reduces both ``L*`` and realised chroma there. Comparing a classifier on
+    ``mean_tint`` versus :func:`grayscale` separates unfamiliarity with neutral
+    grey from plausible-colour shift.
 
     Accepts a single ``(H, W, 3)`` image or a batch ``(N, H, W, 3)`` in [0, 1] or [0, 255],
     and returns float64 sRGB in [0, 1].
