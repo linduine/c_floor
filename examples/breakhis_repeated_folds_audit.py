@@ -119,7 +119,7 @@ def plot_repeated_folds(results: dict, out_path: Path):
         ax.spines["right"].set_visible(False)
     axes[0].invert_yaxis()
 
-    plt.suptitle("BreakHis 200× Fold-Assignment Sensitivity (81 Unique Patients, 5 Independent 3-Fold Splits)", fontsize=11.4, fontweight="bold", y=0.99)
+    plt.suptitle("BreakHis 200× Fold-Assignment Sensitivity (81 Unique Patients, 5 Random 3-Fold Splits)", fontsize=11.4, fontweight="bold", y=0.99)
     plt.tight_layout(rect=[0, 0, 1, 0.94])
     out_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(out_path, dpi=160, bbox_inches="tight")
