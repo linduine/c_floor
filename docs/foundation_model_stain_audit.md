@@ -1,12 +1,14 @@
 # Companion Study 3: Multi-Model Replication, Probe-Refit Control, and Block-by-Block Depth Curves
 
-**Summary:** Across four open H&E pathology foundation models on PathMNIST, classifiers trained on real colour score `2.9–9.9` percentage points lower on a uniform plausible pink tint (`MeanTint`) than on grayscale (`Grayscale`), whereas neither natural-image `DINOv2` control does; this gap is unchanged under a 2-layer MLP or partial fine-tuning (`seed = 0`, 2 models), and recurs as a one-class boundary collapse for the three ViT-B/L pathology models on BreakHis 2-class (though not on BreakHis 8-class, `Lunit`, or overall on CAMELYON17). Refitting a linear probe directly on tinted images (`MeanTintProbe`) recovers almost all accuracy (`97.4–99.1%` on PathMNIST; `76.2–80.5%` on BreakHis), showing that wrong colour shifts features across a fixed RGB decision boundary rather than erasing morphological signal. Fitting RGB linear probes at every transformer block on PathMNIST (3 splits) shows where the ordering reverses across depth in the pathology models (from `Gray < MeanTint` at block 1 to lasting `Gray > MeanTint` in deeper blocks), while natural `DINOv2-base` shows no lasting reversal.
+**Summary:** Across four open H&E pathology foundation models on PathMNIST, classifiers trained on real colour score `2.9–9.9` percentage points lower on a uniform plausible pink tint (`MeanTint`) than on grayscale (`Grayscale`), whereas neither natural-image `DINOv2` control does; this gap is unchanged under a 2-layer MLP or partial fine-tuning (`seed = 0`, 2 models), and recurs across 5 independent 81-patient 3-fold splits on BreakHis for the three ViT-B/L pathology models (`−16.6%` to `−21.8%` 2-class via one-class benign collapse, `−5.9%` to `−8.0%` 8-class; 5/5 splits negative), whereas `Lunit` sits near zero and CAMELYON17 is clearly negative only on `Phikon`. Refitting a linear probe directly on tinted images (`MeanTintProbe`) recovers almost all accuracy (`97.4–99.1%` on PathMNIST; `76.2–80.5%` on BreakHis), showing that wrong colour shifts features across a fixed RGB decision boundary rather than erasing morphological signal. Probing every transformer block on PathMNIST (3 splits, both CLS and mean-pooled patch tokens) maps where `Grayscale` overtakes wrong colour across depth in `Phikon`, `Phikon-v2`, and `Kaiko` (peaking at `−14.8%` to `−22.1%` in mid-network patch tokens at 38–50% depth), while natural `DINOv2-base` shows no lasting reversal.
 
 **Reproducible scripts:**
 - PathMNIST & CAMELYON17 6-model audit: [`examples/foundation_model_meantint_audit.py`](../examples/foundation_model_meantint_audit.py)
 - BreakHis 200× 81-patient 6-model audit (with `MeanTintProbe` and `R0/R1` recalls): [`examples/breakhis_6model_meantint_audit.py`](../examples/breakhis_6model_meantint_audit.py)
+- BreakHis 200× 5-repeat fold-stability audit (5 independent random 3-fold splits, 81 patients): [`examples/breakhis_repeated_folds_audit.py`](../examples/breakhis_repeated_folds_audit.py)
 - Linear vs. 2-layer MLP vs. last-2-blocks fine-tuning audit: [`examples/nonlinear_probe_and_finetune_audit.py`](../examples/nonlinear_probe_and_finetune_audit.py)
-- Block-by-block RGB linear-probe accuracy curves (PathMNIST, 3 splits, 5 models): [`examples/layer_probe_accuracy_audit.py`](../examples/layer_probe_accuracy_audit.py)
+- Block-by-block RGB linear-probe accuracy — CLS token (PathMNIST, 3 splits, 5 models): [`examples/layer_probe_accuracy_audit.py`](../examples/layer_probe_accuracy_audit.py)
+- Block-by-block RGB linear-probe accuracy — mean-pooled patch tokens (PathMNIST, 3 splits, 5 models): [`examples/layer_patch_mean_probe_audit.py`](../examples/layer_patch_mean_probe_audit.py)
 - Exploratory 6-condition stain counterfactuals & CLS cosine geometry (PathMNIST, 1 split): [`examples/stain_coupling_counterfactual_audit.py`](../examples/stain_coupling_counterfactual_audit.py)
 
 ---
@@ -28,17 +30,30 @@ We evaluated four open H&E pathology foundation models (`owkin/phikon` ViT-B/16 
 | `dinov2-base` (ViT-B/14) | Natural | 96.3 / 92.7 / 91.2 | +1.5 [−0.3, +3.3] | 0.930 vs 0.909 | +2.6 [−0.4, +5.6] | +1.9 [−1.2, +4.4] | +0.9 [−1.2, +2.8] | 0.935 vs 0.916 |
 | `dinov2-small` (ViT-S/14) | Natural | 96.0 / 92.4 / 92.6 | −0.1 [−1.6, +1.3] | 0.950 vs 0.905 | +5.0 [+1.3, +8.9] | +8.4 [+0.9, +15.9] | +7.8 [+3.6, +12.6] | 0.948 vs 0.909 |
 
-### 1B. BreakHis 200× (breast, unnormalised H&E, 81 unique patients, 3 patient-disjoint folds)
+### 1B. BreakHis 200× (breast, unnormalised H&E, 81 unique patients, single split + 5 repeated splits)
 
-To test whether the PathMNIST result depended on Macenko stain normalisation or strong class–colour correlation (`SemanticFloor` palette `r = 0.894`), we repeated the 6-model audit on unnormalised breast H&E tiles from `BreakHis` at 200× (`1,182` images across `81` unique patient IDs `yr-sid`, capped at 15 images per patient; `SemanticFloor` 8-subtype palette `r = 0.288`; 3 strictly patient-disjoint folds; 81-patient cluster-bootstrap 95% CIs, `2,000` resamples). For every fold, we also fitted a symmetric **`MeanTintProbe`** directly on that fold's tinted training images (mirroring `GrayProbe`) and logged 2-class Benign/Malignant recalls (`R0 / R1`) to distinguish genuine decline from one-class threshold collapse.
+To test whether the PathMNIST result depended on Macenko stain normalisation or strong class–colour correlation (`SemanticFloor` palette `r = 0.894`), we repeated the 6-model audit on unnormalised breast H&E tiles from `BreakHis` at 200× (`1,182` images across `81` unique patient IDs `yr-sid`, capped at 15 images per patient; `SemanticFloor` 8-subtype palette `r = 0.288`; 3 strictly patient-disjoint folds; 81-patient cluster-bootstrap 95% CIs, `2,000` resamples). For every fold, we also fitted a symmetric **`MeanTintProbe`** directly on that fold's tinted training images (mirroring `GrayProbe`) and logged 2-class Benign/Malignant recalls (`R0 / R1`).
 
-> **Revision & fold-sensitivity note:** An earlier revision of this branch keyed BreakHis patients by `(subtype, yr-sid)` (`82` entries, `1,197` images), which counted patient `14-13412` twice across two malignant subtypes (`SOB_M_DC`, `SOB_M_LC`) and allowed that patient to appear in both training and test folds. Fixing the patient key to unique `yr-sid` (`81` patients) changed the 3-fold assignment and shifted `Lunit` 2-class `MT − Gray` by 10 points — from `−8.7% [−13.8, −3.5]` in the earlier commit to `+1.3% [−4.8, +7.3]` below (while `Phikon`, `Phikon-v2`, and `Kaiko` stayed at `−18.0%` to `−22.5%`). Because a single 3-fold split can shift an estimate by that much, the single-split patient bootstrap understates total uncertainty; repeated random fold assignments are needed before relying on exact BreakHis magnitudes.
+> **Revision & fold-sensitivity note:** An earlier revision keyed BreakHis patients by `(subtype, yr-sid)` (`82` entries, `1,197` images), counting patient `14-13412` twice across two malignant subtypes (`SOB_M_DC`, `SOB_M_LC`). Fixing the key to unique `yr-sid` (`81` patients) changed the deterministic 3-fold assignment and shifted `Lunit` 2-class `MT − Gray` from `−8.7% [−13.8, −3.5]` to `+1.3% [−4.8, +7.3]`. To measure fold-assignment variance directly, we ran **5 independent random stratified 3-fold splits** across all 81 unique patients (strictly leak-free per-fold `MeanTint` on every split; table and figure below).
 
 ![BreakHis 200x unnormalised breast H&E sample strip](assets/breakhis_sample_strip.png)
 
-![Six-model MeanTint vs Grayscale replication on BreakHis 200x](assets/fig_breakhis_6model_replication.png)
+![BreakHis 200x fold-assignment sensitivity across 5 random 3-fold splits](assets/fig_breakhis_repeated_folds.png)
 
-**BreakHis 2-Class Benign vs. Malignant (balanced accuracy `%` and Benign/Malignant recalls `R0 / R1`):**
+**BreakHis 5-Repeat Fold-Assignment Stability (81 unique patients, 5 independent random 3-fold splits, Mean ± SD `[min, max]`):**
+
+| Model | Domain | 2-Class `MT − Gray` (5 repeats) | 2-Class `MT R0/R1` (mean) | 8-Class `MT − Gray` (5 repeats) |
+| :--- | :--- | :---: | :---: | :---: |
+| `owkin/phikon` (iBOT, B) | Pathology | **−18.4 ± 1.2%** `[−19.4, −16.6]` *(5/5 neg)* | 2.5 / 99.9 | **−5.9 ± 2.1%** `[−8.6, −3.5]` *(5/5 neg)* |
+| `owkin/phikon-v2` (DINOv2, L) | Pathology | **−16.6 ± 1.6%** `[−18.2, −14.2]` *(5/5 neg)* | 10.7 / 98.6 | **−7.2 ± 1.9%** `[−10.3, −5.8]` *(5/5 neg)* |
+| `kaiko` (DINOv2, B) | Pathology | **−21.8 ± 3.1%** `[−25.7, −18.9]` *(5/5 neg)* | 10.2 / 99.5 | **−8.0 ± 2.5%** `[−10.5, −5.3]` *(5/5 neg)* |
+| `lunit` (DINO, S) | Pathology | +0.1 ± 3.4% `[−4.8, +4.7]` *(2/5 neg)* | 48.7 / 81.9 | +1.2 ± 1.1% `[−0.1, +3.0]` *(1/5 neg)* |
+| `dinov2-base` (Natural, B) | Natural | −7.2 ± 2.3% `[−9.5, −4.7]` *(5/5 neg)* | 20.8 / 94.9 | −2.7 ± 1.7% `[−4.7, −0.7]` *(5/5 neg)* |
+| `dinov2-small` (Natural, S) | Natural | +6.6 ± 1.4% `[+5.2, +8.3]` *(0/5 neg)* | 47.9 / 82.2 | +0.8 ± 2.2% `[−1.5, +3.5]` *(2/5 neg)* |
+
+**Single-Split Detail with Symmetric `MeanTintProbe` / `GrayProbe` Controls (deterministic 3-fold split, 81 patients, 2-class Benign/Malignant):**
+
+![Six-model MeanTint vs Grayscale replication on BreakHis 200x (deterministic split)](assets/fig_breakhis_6model_replication.png)
 
 | Model | Domain | `Orig` (`R0/R1`) | `Gray` (`R0/R1`) | `MeanTint` (`R0/R1`) | `MT − Gray` [81-pat CI] | `GrayProbe` | `MeanTintProbe` (`R0/R1`) | `cos(MT)` vs `cos(Gray)` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -49,21 +64,12 @@ To test whether the PathMNIST result depended on Macenko stain normalisation or 
 | `dinov2-base` (Natural, B) | Natural | 78.6 (68.3/89.0) | 61.8 (62.6/60.9) | 55.8 (16.3/95.3) | −6.0 [−10.5, −1.2] | 72.3 | 73.8 (60.1/87.4) | 0.942 vs 0.946 |
 | `dinov2-small` (Natural, S) | Natural | 78.7 (70.5/86.9) | 55.5 (84.6/26.4) | 60.7 (53.1/68.3) | +5.2 [−0.3, +10.6] | 68.6 | 71.4 (58.7/84.0) | 0.948 vs 0.918 |
 
-**BreakHis 8-Class Histological Subtypes (balanced accuracy `%`):**
+*(8-class `MeanTintProbe` vs. `GrayProbe` on the deterministic split: `Phikon 33.8 / 32.9%`, `Phikon-v2 35.5 / 33.4%`, `Kaiko 35.1 / 32.5%`, `Lunit 31.1 / 31.5%`, `DINOv2-base 30.1 / 29.6%`, `DINOv2-small 26.1 / 29.0%`.)*
 
-| Model | `Orig` | `Gray` | `MeanTint` | `MT − Gray` [81-pat CI] | `GrayProbe` | `MeanTintProbe` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `owkin/phikon` (iBOT, B) | 38.6 | 19.8 | 16.9 | −2.8 [−7.8, +2.3] | 32.9 | 33.8 |
-| `owkin/phikon-v2` (DINOv2, L) | 38.0 | 23.4 | 18.1 | −5.3 [−11.5, +0.8] | 33.4 | 35.5 |
-| `kaiko` (DINOv2, B) | 39.2 | 27.2 | 16.7 | −10.5 [−15.3, −6.0] | 32.5 | 35.1 |
-| `lunit` (DINO, S) | 36.8 | 24.6 | 26.7 | +2.1 [−3.2, +8.1] | 31.5 | 31.1 |
-| `dinov2-base` (Natural, B) | 31.9 | 24.4 | 23.4 | −1.0 [−5.9, +5.6] | 29.6 | 30.1 |
-| `dinov2-small` (Natural, S) | 31.3 | 20.5 | 23.1 | +2.6 [−1.8, +7.1] | 29.0 | 26.1 |
-
-Three details are critical here:
-1. **The 2-class BreakHis drop is a one-class boundary collapse, not gradual degradation:** On `Phikon`, `Phikon-v2`, and `Kaiko`, `MeanTint` pushes `93–99%` of benign tiles onto the malignant side of the RGB decision boundary (`R0 = 1.4%`, `7.3%`, `5.6%`; `R1 = 99.2–100.0%`), driving balanced accuracy to chance (`50.7–53.2%`). Consequently, the size of `MT − Gray` (`−18.0` to `−22.5` pts) is governed largely by how well `Gray` stays balanced (`R0 = 46.6–72.5%`). Natural `DINOv2-base` shows a smaller version of the same benign shift (`R0 = 16.3%`, `MT − Gray = −6.0%`).
-2. **Refitting on tinted images (`MeanTintProbe`) recovers almost all accuracy:** Every model recovers cleanly when a probe is refitted on `MeanTint` (`76.2–80.5%` on 2-class, restoring `R0 = 67.1–72.8%`; `31.1–35.5%` on 8-class, matching or exceeding `GrayProbe`). Thus, the backbone still extracts the diagnostic tissue morphology under a uniform tint — the failure is **cross-condition transfer from an RGB-trained classifier to wrong-colour inputs**.
-3. **Model and task boundaries:** On this 81-patient split, smaller `Lunit` (ViT-S DINO) is flat (`+1.3%` 2-class, `+2.1%` 8-class), and on 8-class subtypes baseline accuracy is weak (`37–39%`, with only 3–4 patients in several benign subtypes) so only `Kaiko` remains clearly negative.
+Three takeaways from the BreakHis controls:
+1. **Fold-stable one-class boundary collapse on `Phikon`, `Phikon-v2`, and `Kaiko`:** Across all 5 independent patient splits, `MeanTint` pushes `89–98%` of benign tiles onto the malignant side (`mean R0 = 2.5–10.7%`, `R1 = 98.6–99.9%`), keeping `MT − Gray` at `−16.6%` to `−21.8%` with tight `1.2–3.1%` SD (and `5/5` negative on 8-class too, `−5.9%` to `−8.0%`, though 8-class `Orig` accuracy is modest at `37–39%`). Natural `DINOv2-base` shows a consistent ~2.5–3× smaller benign shift (`−7.2 ± 2.3%`, `R0 = 20.8%`), while `DINOv2-small` is strictly positive (`+6.6 ± 1.4%`, 0/5 neg).
+2. **`Lunit` truly sits at zero:** Across 5 random splits, `Lunit` averages `+0.1 ± 3.4%` (`R0/R1 = 48.7 / 81.9%`, no collapse) on 2-class and `+1.2 ± 1.1%` on 8-class — confirming the earlier `−8.7%` was a duplicate-patient split artefact.
+3. **`MeanTintProbe` recovers almost all accuracy:** Refitting on tinted training images recovers `76.2–80.5%` on 2-class (restoring `R0 = 67.1–72.8%`) and `31.1–35.5%` on 8-class (matching `GrayProbe`), confirming feature shift across a fixed RGB decision boundary rather than loss of morphological signal.
 
 ---
 
@@ -78,11 +84,11 @@ Three details are critical here:
 | `lunit` (DINO, S) | 98.6 / 95.3 / 95.9 | **97.4** / 98.2 |
 | `dinov2-base` (Natural, B) | 97.0 / 93.5 / 91.1 | **97.4** / 96.8 |
 
-As on BreakHis, refitting a linear probe directly on `MeanTint` recovers `97.4–99.1%` (within `0.4–0.8` points of `GrayProbe`), confirming a **representation shift across a fixed RGB-trained decision boundary** rather than loss of morphological information.
+As on BreakHis, refitting a linear probe directly on `MeanTint` recovers `97.4–99.1%` (within `0.4–0.8` points of `GrayProbe`).
 
 ### 2B. Frozen Linear Probe vs. 2-Layer MLP vs. Partial Fine-Tuning (PathMNIST, `seed = 0`)
 
-To check whether the RGB-to-`MeanTint` transfer penalty is an artefact of linear probing, we compared a frozen L2 linear probe, a frozen 2-layer MLP (`768 → 256 → LayerNorm → GELU → Dropout(0.2) → 9`), and end-to-end partial fine-tuning of the last 2 transformer blocks (blocks 10–11 + final LayerNorm + head, AdamW, `lr = 5e-5` on blocks, `1e-3` on head, 10 epochs) trained strictly on unmodified RGB (`seed = 0`, 2 models):
+Comparing a frozen L2 linear probe, a frozen 2-layer MLP (`768 → 256 → LayerNorm → GELU → Dropout(0.2) → 9`), and end-to-end partial fine-tuning of the last 2 transformer blocks (blocks 10–11 + final LayerNorm + head, AdamW, `lr = 5e-5` on blocks, `1e-3` on head, 10 epochs) trained strictly on unmodified RGB (`seed = 0`, 2 models):
 
 | Model | Classifier Head | `Orig` | `MeanTint` | `Grayscale` | `MeanTint − Gray` [95% CI] |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -97,26 +103,34 @@ The transfer penalty is unchanged under both nonlinear heads and partial fine-tu
 
 ---
 
-## Part 3: Block-by-Block Probe Accuracy (3 Splits) & Stain Counterfactuals
+## Part 3: Block-by-Block Probe Accuracy (CLS & Mean-Patch, 3 Splits) & Stain Counterfactuals
 
-### 3A. Block-by-Block RGB Linear-Probe Accuracy (PathMNIST, 3 Splits, 5 Models)
+### 3A. Block-by-Block RGB Linear-Probe Accuracy — CLS Token vs. Mean-Pooled Patch Tokens (PathMNIST, 3 Splits)
 
-Because isotropic CLS cosine distance measures how far embeddings move regardless of classifier direction, we fitted a separate L2-regularised linear probe on **unmodified RGB training CLS embeddings at every transformer block `k = 1..L`** (`600` train / `300` test across 3 splits, `seeds 0, 1, 2`), and evaluated each block-`k` probe on five exact-luminance test conditions (`Orig`, `Grayscale`, `SyntheticHE_from_L`, `MeanTint`, and `Macenko_SwappedHE`, all stain parameters fitted strictly on each split's training set).
+Because isotropic CLS cosine distance does not track classifier direction, we fitted an L2-regularised linear probe on unmodified RGB training images at **every transformer block `k = 1..L`** (`600` train / `300` test across 3 splits, `seeds 0, 1, 2`) and evaluated five exact-luminance test conditions (`Orig`, `Grayscale`, `SyntheticHE_from_L`, `MeanTint`, `Macenko_SwappedHE`). To address the fact that shallow-block CLS tokens have barely aggregated spatial context, we ran the identical experiment using **both the CLS token** and **spatially averaged patch tokens** (all 5 models verified to have `0` register tokens).
 
-![Block-by-block RGB linear-probe accuracy across 5 models on PathMNIST (3 splits)](assets/fig_layer_probe_accuracy.png)
+![Block-by-block RGB linear-probe accuracy (CLS token) across 5 models on PathMNIST](assets/fig_layer_probe_accuracy.png)
 
-| Model | Blocks | Block 1 (`Gray` / `MT` / `SynHE`) | Lasting `Gray > MT` (95% CI < 0) | Lasting `Gray > SynHE` (95% CI < 0) | Final Block (`Orig` / `Gray` / `MT` / `SynHE` / `Swap`) | Final `MT − Gray` [95% CI] |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `owkin/phikon` (iBOT, B) | 12 | 26.2 / 35.5 / 57.6 | **blk 2** (`−10.2 [−13.6, −7.0]`) | **blk 5** (`−6.5`) | 99.5 / 95.9 / 86.7 / 88.5 / 69.3 | −9.3 [−12.0, −6.8] |
-| `owkin/phikon-v2` (DINOv2, L) | 24 | 33.0 / 39.4 / 64.8 | **blk 13** (`−4.8 [−7.8, −1.6]`, opens sharply at blk 14: `−13.8`) | **blk 14** (`−6.5`, peak `−16.1` @ blk 15) | 99.4 / 98.2 / 92.9 / 94.9 / 88.9 | −5.3 [−7.2, −3.4] |
-| `kaiko` (DINOv2, B) | 12 | 34.0 / 36.6 / 55.0 | **blk 8** (`−7.5 [−10.0, −5.0]`) | **blk 8** (`−3.8`) | 99.3 / 98.1 / 93.4 / 92.6 / 79.8 | −4.8 [−6.4, −3.3] |
-| `lunit` (DINO, S) | 12 | 29.7 / 30.9 / 51.0 | **blk 12** (`−2.9 [−4.6, −1.5]`) | *(ties at blk 12)* | 98.8 / 94.9 / 92.0 / 94.4 / 84.1 | −2.9 [−4.6, −1.5] |
-| `dinov2-base` (Natural, B) | 12 | 40.7 / 56.0 / 66.0 | **none** *(flips back in blks 9–12)* | **none** | 96.0 / 91.1 / 92.9 / 94.5 / 90.4 | +1.8 [+0.0, +3.6] |
+![Block-by-block RGB linear-probe accuracy (mean-pooled patch tokens) across 5 models on PathMNIST](assets/fig_layer_patch_mean_probe.png)
 
-What these depth curves show — and their limits:
-1. **Where the ordering reverses:** In all four pathology models, `Grayscale` climbs sharply in deeper blocks and establishes a lasting `Grayscale > MeanTint` lead (with 95% CI excluding zero from **block 2** in `Phikon`, **block 13–14** in `Phikon-v2` after overlapping noise in blocks 2–12 where CIs straddle zero at blocks 7, 9, and 12, **block 8** in `Kaiko`, and only at the final **block 12** in `Lunit`), while also overtaking `SyntheticHE_from_L` in `Phikon`, `Phikon-v2`, and `Kaiko`. Natural `DINOv2-base` shows no lasting reversal (`MeanTint` and `SyntheticHE_from_L` finish above `Grayscale`).
-2. **Cosine crossover depths were not confirmed by accuracy:** Isotropic CLS cosine curves (Part 3B) suggested a crossover around one-third depth for both `Phikon` models (`blk 4/12` and `blk 7–8/24`); linear-probe accuracy separates cleanly at `blk 2/12` in `Phikon` and `blk 13–14/24` in `Phikon-v2`, and tracks `SyntheticHE_from_L` accurately where cosine distance did not.
-3. **Shallow-block CLS caveat & descriptive scope:** At block 1, the CLS token has barely aggregated spatial patch context, so every altered condition drops to `26–40%` while `Orig` scores `80–88%`; averaging patch tokens would provide a fairer readout at shallow depth. More broadly, these curves show **where** across depth the condition ordering changes — they do not establish **why** (e.g. via causal intervention or SSL augmentation ablations).
+| Model (Blocks) | Readout | Block 1 (`Orig` / `Gray` / `MT` / `SynHE`) | Peak `MT − Gray` (95% CI < 0) | Lasting `Gray > MT` (95% CI < 0) | Final Block (`Orig` / `Gray` / `MT` / `SynHE` / `Swap`) | Final `MT − Gray` [95% CI] |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `phikon` (12) | CLS | 87.7 / 26.2 / 35.5 / 57.6 | −17.5 @ blk 3 | from **blk 2** | 99.5 / 95.9 / 86.7 / 88.5 / 69.3 | −9.3 [−12.0, −6.8] |
+| | Mean-Patch | 90.8 / 37.3 / 47.8 / 61.0 | **−21.9 @ blk 6** | from **blk 2** | 99.4 / 97.5 / 89.7 / 88.7 / 75.9 | −7.9 [−10.5, −5.3] |
+| `phikon-v2` (24) | CLS | 88.0 / 33.0 / 39.4 / 64.8 | −19.2 @ blk 17 | from **blk 13** | 99.4 / 98.2 / 92.9 / 94.9 / 88.9 | −5.3 [−7.2, −3.4] |
+| | Mean-Patch | 83.0 / 41.6 / 54.2 / 59.6 | **−22.1 @ blk 9** | blk 3–15, 17–18, 21–24 | 99.4 / 98.7 / 97.0 / 95.3 / 92.5 | −1.7 [−3.0, −0.5] |
+| `kaiko` (12) | CLS | 83.0 / 34.0 / 36.6 / 55.0 | −10.2 @ blk 9 | from **blk 8** | 99.3 / 98.1 / 93.4 / 92.6 / 79.8 | −4.8 [−6.4, −3.3] |
+| | Mean-Patch | 91.4 / 50.1 / 54.1 / 60.4 | **−14.8 @ blk 5** | blk 2–9, 12 | 99.1 / 97.8 / 94.6 / 94.1 / 80.4 | −3.1 [−4.8, −1.4] |
+| `lunit` (12) | CLS | 79.7 / 29.7 / 30.9 / 51.0 | −2.9 @ blk 12 | at **blk 12** | 98.8 / 94.9 / 92.0 / 94.4 / 84.1 | −2.9 [−4.6, −1.5] |
+| | Mean-Patch | 88.3 / 43.0 / 46.0 / 60.7 | −1.8 @ blk 4 | **none** | 98.8 / 89.5 / 90.7 / 94.4 / 74.5 | +1.2 [+0.2, +2.4] |
+| `dinov2-base` (12) | CLS | 86.8 / 40.7 / 56.0 / 66.0 | *(mid dips only)* | **none** | 96.0 / 91.1 / 92.9 / 94.5 / 90.4 | +1.8 [+0.0, +3.6] |
+| | Mean-Patch | 89.2 / 39.5 / 55.5 / 68.9 | −2.0 @ blk 7 | **none** | 95.3 / 92.0 / 93.0 / 93.0 / 91.8 | +1.1 [−0.7, +2.7] |
+
+What comparing CLS and mean-pooled patch tokens across depth shows:
+1. **The shallow-block ordering is not a CLS artefact:** Under mean-pooled patch tokens, block-1 `Orig` rises to `83–91%` and `Grayscale` rises by `+8` to `+16` points over CLS, yet `Grayscale` still starts well below `MeanTint` (`+3.0` to `+16.0` pts) and `SyntheticHE_from_L` (`+10.3` to `+29.4` pts) in every model.
+2. **Synchronised mid-network divergence in patch tokens (38–50% depth):** In mean-pooled patch tokens, all three ViT-B/L pathology models (`Phikon`, `Phikon-v2`, `Kaiko`) open a sharp `Gray > MeanTint` lead early (blocks 2–3) and peak at `−14.8%` to `−22.1%` near 38–50% depth (`Phikon` blk 6/12, `Phikon-v2` blk 9/24, `Kaiko` blk 5/12), before partially reconverging toward the final block (`Phikon-v2` drops from `−22.1%` at blk 9 to `−1.7%` at blk 24; `Kaiko` from `−14.8%` at blk 5 to `−3.1%` at blk 12). Neither `Lunit` nor natural `DINOv2-base` opens a mid-network gap.
+3. **Readout choice matters at the final block:** Pooling patch tokens instead of using the CLS token reduces the final-block `MeanTint` penalty in `Phikon-v2` (`−5.3% → −1.7%`), `Kaiko` (`−4.8% → −3.1%`), and eliminates it in `Lunit` (`−2.9% → +1.2%`), while leaving `Phikon` strongly negative (`−9.3% → −7.9%`).
+4. **Cosine crossover depths & descriptive scope:** Cosine similarity (Part 3B) suggested a one-third-depth crossover for both `Phikon` models (`blk 4/12` and `blk 7–8/24`); CLS accuracy instead separates cleanly from `blk 2/12` (`Phikon`) and `blk 13/24` (`Phikon-v2`), whereas mean-patch peaks land closer to 38–50% depth. These curves show **where** across depth the ordering changes; they do not establish **why** (causal intervention on pretraining recipes remains future work).
 
 ### 3B. Exploratory Six-Condition Stain-Physics Ladder (`seed = 0`, `n = 300`)
 
@@ -142,20 +156,21 @@ Preserving a neutral white background (`EosinOnly_from_L`) does not eliminate th
 
 ## Relation to Recent Literature
 
-Several recent studies evaluate colour dependence and stain robustness in computational pathology:
+Several recent studies evaluate colour dependence, training curricula, and stain robustness:
 
-- **Grayscale vs. colour evaluation:**
+- **Grayscale vs. colour in pathology:**
   - **PANDA-PLUS-Bench** (Ebbert & Della Corte, [arXiv:2512.14922](https://arxiv.org/abs/2512.14922)) evaluates 7 pathology foundation models (including `Phikon` and `Phikon-v2`) via `k=5` kNN on 9 Radboud prostate WSIs across 8 perturbations (`ColorJitter`, `Grayscale`, `Macenko`, `HED ±20%`, etc.), finding cross-slide accuracy drops of `0.5–4` percentage points under grayscale (`Phikon −1.9` pts; slide-ID predictability `81–90%` even on grayscale). Because each perturbation is applied symmetrically to both reference and query embeddings, that evaluation corresponds closely to our `GrayProbe` ceiling rather than cross-condition transfer from an RGB-trained classifier to a wrong tint, and it does not compare a uniform plausible tint against grayscale or include natural-image controls.
   - **Dalton, Ellis, & Rakha (2026)** (*"Structure over color: Diagnostic information in H&E images resides primarily in grayscale"*, *J. Pathol. Inform.* 21:100646, [ScienceDirect](https://www.sciencedirect.com/science/article/pii/S2153353926001045)) manipulate YCbCr channels (`Grayscale`, `Color-only`, `Color-Blind-Friendly`, and `1:1000` extreme chroma compression) on breast H&E grading with ConvNeXt, concluding that diagnostic signal resides primarily in luminance structure (`MS-SSIM > 0.95`, `AUC ≥ 0.85`). They do not evaluate self-supervised pathology foundation models or compare uniform plausible tint against grayscale under an RGB-trained classifier.
+- **Training exposure & grayscale robustness:** **Vogelsang et al. (*Science*, 2024)** show in human developmental vision and neural-network modelling that early exposure to grayscale/degraded colour yields stronger luminance-based recognition on grayscale inputs than colour-first training — directly motivating the open question of how SSL pretraining recipes (`RandomGrayscale` probability vs. colour jitter) drive the divergence between `Phikon`/`Phikon-v2`/`Kaiko` and `Lunit`.
 - **Multi-center & stain-perturbation benchmarks for pathology FMs:** **PathoROB** ([arXiv:2507.17845](https://arxiv.org/abs/2507.17845)), **CRoMa** ([arXiv:2607.25497](https://arxiv.org/abs/2607.25497)), **H&E staining-variation evaluation protocols** ([arXiv:2603.12886](https://arxiv.org/abs/2603.12886)), **REET / PPI** ([arXiv:2607.04401](https://arxiv.org/abs/2607.04401)), and **robustifying fine-tuning** ([Filiot et al., arXiv:2607.22861](https://arxiv.org/abs/2607.22861)).
 
-Our study is complementary to this literature: rather than asking whether morphological information survives grayscale conversion (`GrayProbe`, where we replicate high retention), we test whether an **RGB-trained downstream classifier** transfers worse to a **plausible wrong tint** than to **grayscale**, and map where that divergence appears across transformer depth.
+Our study is complementary to this literature: rather than asking whether morphological information survives grayscale conversion (`GrayProbe`, where we replicate high retention), we test whether an **RGB-trained downstream classifier** transfers worse to a **plausible wrong tint** than to **grayscale**, and map where that divergence appears across transformer depth and token readouts.
 
 ---
 
 ## Scope & Limitations
 
-- **Task, dataset, and fold-assignment boundaries:** `MeanTint < Grayscale` holds cleanly on PathMNIST (4/4 pathology FMs) and BreakHis 200× 2-class for the three ViT-B/L pathology FMs (`Phikon`, `Phikon-v2`, `Kaiko`, via one-class boundary collapse), whereas BreakHis 8-class is weak (`37–39%` baseline; only `Kaiko` clearly negative), CAMELYON17-WILDS (43 patients across 5 hospitals) is clearly negative only on `Phikon`, and smaller `Lunit` (ViT-S DINO) is flat on BreakHis and positive on CAMELYON17. Moreover, fixing a single duplicate patient ID on BreakHis shifted `Lunit` by 10 points through fold reassignment, so BreakHis requires repeated random fold assignments before leaning on exact magnitudes.
-- **Scope of Part 2 & Part 3:** The `MeanTintProbe` PathMNIST check, MLP / partial fine-tuning comparison, and 6-condition `EosinOnly_from_L` ladder were run on a single PathMNIST split (`seed = 0`, `n = 300`; full fine-tuning of all 12/24 blocks has not been tested). The block-by-block probe curves (Part 3A) cover 3 splits across 5 models using the CLS token; mean-pooled patch tokens remain to be tested at shallow blocks.
-- **Real clinical stain shifts & virtual staining:** All perturbations here are controlled counterfactuals on benchmark tiles; testing whether real multi-scanner colour casts or real virtual-staining outputs trigger the same RGB-boundary shift is the clear next step.
+- **Task, dataset, and model boundaries:** `MeanTint < Grayscale` holds cleanly on PathMNIST (4/4 pathology FMs on CLS; 3/4 on mean-patch) and across 5 independent 81-patient splits on BreakHis 200× for the three ViT-B/L pathology FMs (`Phikon`, `Phikon-v2`, `Kaiko`, 5/5 negative on both 2-class and 8-class), whereas CAMELYON17-WILDS (43 patients across 5 hospitals) is clearly negative only on `Phikon`, and smaller `Lunit` (ViT-S DINO) sits near zero on BreakHis (`+0.1 ± 3.4%`), positive on CAMELYON17 (`+4.2%`), and positive on PathMNIST mean-patch (`+1.2%`). Causally testing how multi-hospital training diversity and SSL pretraining recipes (`RandomGrayscale` vs. colour jitter) control these boundaries remains open.
+- **Scope of Part 2 & Part 3B:** The `MeanTintProbe` PathMNIST check, MLP / partial fine-tuning comparison, and 6-condition `EosinOnly_from_L` ladder were run on a single PathMNIST split (`seed = 0`, `n = 300`; full fine-tuning of all 12/24 blocks has not been tested). Both CLS and mean-patch block-by-block probe curves (Part 3A) cover 3 splits across 5 models.
+- **Real clinical stain shifts & virtual staining:** All perturbations here are controlled counterfactuals on benchmark tiles; testing whether real multi-scanner colour casts or real virtual-staining outputs trigger the same RGB-boundary shift (and whether mean-patch pooling mitigates it on real clinical tasks) is the clear next step.
 - **Grayscale of stained slides ≠ unstained brightfield tissue:** Chemical H&E staining creates the physical lightness contrast (`L*`) preserved in `Grayscale`.
