@@ -15,7 +15,7 @@
 
 ## Part 1: Six-Model Replication (`MeanTint` vs. `Grayscale`, Grid-Free Full-Resolution `L*`)
 
-We evaluated four open H&E pathology foundation models (`owkin/phikon` ViT-B/16 iBOT, `owkin/phikon-v2` ViT-L/16 DINOv2, `kaiko` ViT-B/16 DINOv2, `lunit` ViT-S/16 DINO) alongside two size-matched natural-image controls (`facebook/dinov2-base` ViT-B/14, `facebook/dinov2-small` ViT-S/14), using each model's declared native normalisation (`[0.5, 0.5, 0.5]` for `kaiko`; ImageNet mean/std for the others). Unless noted as a refitted control (`GrayProbe`, `MeanTintProbe`), probes are fitted on original RGB training images only, and mean `(a*, b*)` tints are fitted strictly on each training split. Every condition preserves exact full-resolution `L*` with zero `32×32` downsampling.
+We evaluated four open H&E pathology foundation models (`owkin/phikon` ViT-B/16 iBOT, `owkin/phikon-v2` ViT-L/16 DINOv2, `kaiko` ViT-B/16 DINOv2, `lunit` ViT-S/16 DINO) alongside two size-matched natural-image controls (`facebook/dinov2-base` ViT-B/14, `facebook/dinov2-small` ViT-S/14), using each model's declared native normalisation (`[0.5, 0.5, 0.5]` for `kaiko`; ImageNet mean/std for the others). Unless noted as a refitted control (`GrayProbe`, `MeanTintProbe`), probes are fitted on original RGB training images only, and mean `(a*, b*)` tints are fitted strictly on each training split. Every condition preserves full-resolution `L*` with zero `32×32` downsampling (`Grayscale` is exact everywhere; `MeanTint` is exact within the sRGB gamut — very bright background pixels above `L* ~ 93` clip to `[0, 1]` sRGB, affecting `20.5%` of pixels on PathMNIST [mean `|ΔL*| = 0.33`], `7.3%` on BreakHis [`0.10`], and `10.2%` on CAMELYON17 [`0.15`]).
 
 ### 1A. PathMNIST (colon, 9 classes, 3 splits) & CAMELYON17-WILDS (lymph node, 43 patients, 3 folds)
 
@@ -107,7 +107,7 @@ The transfer penalty is unchanged under both nonlinear heads and partial fine-tu
 
 ### 3A. Block-by-Block RGB Linear-Probe Accuracy — CLS Token vs. Mean-Pooled Patch Tokens (PathMNIST, 3 Splits)
 
-Because isotropic CLS cosine distance does not track classifier direction, we fitted an L2-regularised linear probe on unmodified RGB training images at **every transformer block `k = 1..L`** (`600` train / `300` test across 3 splits, `seeds 0, 1, 2`) and evaluated five exact-luminance test conditions (`Orig`, `Grayscale`, `SyntheticHE_from_L`, `MeanTint`, `Macenko_SwappedHE`). To address the fact that shallow-block CLS tokens have barely aggregated spatial context, we ran the identical experiment using **both the CLS token** and **spatially averaged patch tokens** (all 5 models verified to have `0` register tokens).
+Because isotropic CLS cosine distance does not track classifier direction, we fitted an L2-regularised linear probe on unmodified RGB training images at **every transformer block `k = 1..L`** (`600` train / `300` test across 3 splits, `seeds 0, 1, 2`) and evaluated five matched-luminance test conditions (`Orig`, `Grayscale`, `SyntheticHE_from_L`, `MeanTint`, `Macenko_SwappedHE`, each preserving `L*` within the sRGB gamut). To address the fact that shallow-block CLS tokens have barely aggregated spatial context, we ran the identical experiment using **both the CLS token** and **spatially averaged patch tokens** (all 5 models verified to have `0` register tokens).
 
 ![Block-by-block RGB linear-probe accuracy (CLS token) across 5 models on PathMNIST](assets/fig_layer_probe_accuracy.png)
 
